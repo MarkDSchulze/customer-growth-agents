@@ -73,7 +73,7 @@ export function Overview({data, busy, runDemo, open, navigate}: {
           <dt>Simulated execution</dt><dd>{data.tenant?.simulationEnabled ? 'Enabled (synthetic adapter)' : 'Off · dry run'}</dd>
           <dt>Live customer actions</dt><dd>Disabled</dd>
           <dt>Needs operator review</dt><dd>{failed ? <button className="link" onClick={() => navigate('Workflows')}>{failed} workflow(s)</button> : 'None'}</dd>
-          <dt>Outbox pending</dt><dd>{ops?.outboxPending ?? 0}</dd>
+          <dt>Outbox pending</dt><dd>{data.tenant?.execution === 'inline' ? 'Not used by the inline developer runner' : ops?.outboxPending ?? 0}</dd>
         </dl>
       </Panel>
     </div>

@@ -305,3 +305,24 @@ def test_tenant_policy_holdout_creates_measurable_control(enterprise):
     experiment = report(enterprise, identity())["experiments"][0]
     assert experiment["cohorts"]["control"]["n"] == 1
     assert experiment["exposures"] == 0
+
+
+@pytest.mark.parametrize("execution", ["inline", "temporal"])
+def test_demo_stories_hold_in_inline_and_deferred_worker_modes(enterprise, execution):
+    results = seed(enterprise, identity(), execution)
+    # In durable mode the worker executes later, after every story's context has advanced.
+    states = [enterprise.execute("tenant-demo", r["workflowId"])["state"] for r in results]
+    by_story = [(r["story"], r["signal"], s) for r, s in zip(results, states, strict=True)]
+    assert by_story == [
+        ("A", "cart_abandoned", "COMPLETED"),
+        ("B", "lead_submitted", "COMPLETED"),
+        ("C", "audience_requested", "APPROVAL_PENDING"),
+        ("D", "product_interest", "COMPLETED"),
+        ("E", "service_risk", "COMPLETED"),
+        ("E", "cart_abandoned", "SUPPRESSED"),
+        ("E", "case_resolved", "COMPLETED"),
+        ("F", "cart_abandoned", "COMPLETED"),
+        ("G", "cart_abandoned", "SUPPRESSED"),
+        ("H", "product_interest", "SUPPRESSED"),
+        ("I", "lead_submitted", "COMPLETED"),
+    ]

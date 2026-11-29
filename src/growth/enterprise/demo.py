@@ -224,7 +224,10 @@ def seed(core: EnterpriseService, identity: Principal, execution: str) -> list[d
             # Planning is idempotent, so planning here (before the next step changes the
             # synthetic source context) keeps each story causal in durable mode too.
             core.plan(identity.tenant, result["workflowId"])
-            if execution == "inline":
+            # An order recorded before execution would (correctly) suppress recovery at the
+            # execution-time recheck, so execute first. Execution is idempotent and safe to
+            # run concurrently with the durable worker.
+            if execution == "inline" or step.outcome_after:
                 core.execute(identity.tenant, result["workflowId"])
             if step.outcome_after:
                 _outcome(core, identity, customer, position, step.outcome_after)

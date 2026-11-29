@@ -22,6 +22,10 @@ Set `GROWTH_SANDBOX_URL`, `GROWTH_SANDBOX_ALLOWED_HOSTS`, and secret `GROWTH_SAN
 
 Without native task writes, effects route to the configured bridge or independent synthetic adapter. The console labels those capabilities; synthetic receipts are not evidence of real provider acceptance. Do not enable real messaging, spend or price mutation through a bridge without approved controls.
 
+## Outcome ingestion
+
+Authoritative outcomes (orders, CRM lead conversions, audience conversions, case resolutions, renewals) enter through `POST /v2/outcomes` using the `growth.outcome.v1` contract (`contracts/outcome-event.schema.json`). The caller must be a producer or admin bound to the tenant and region through `GROWTH_SOURCE_BINDINGS`, and must hold a purpose that measures that outcome kind. Monetary values require a currency; contribution margin is optional and should come from the finance-approved margin model, not be estimated by Growth OS. No vendor connector currently pushes outcomes automatically; the Shopify order webhook records order evidence for suppression but not order value.
+
 ## Regional source and model configuration
 
 `GROWTH_SOURCE_BINDINGS` binds each trusted producer subject to a tenant and region. Broker ACLs must prevent untrusted publishers from impersonating these source identities. Deploy an isolated regional topic/cluster and regional Temporal namespace per data boundary; a body field cannot override the verified JWT or broker binding. Provision tenant policy with a platform administrator and restrict allowed purposes/domains and action limits before ingestion.

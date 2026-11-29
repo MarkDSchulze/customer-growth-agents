@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/markdschulze/customer-growth-agents
-  tag: 0.2.0
+  tag: 0.3.0
   pullPolicy: IfNotPresent
 existingSecret: growth-runtime
 tlsSecret: ""

@@ -40,8 +40,8 @@ tr.selected td { background: #f0f8f6; }
 .skip:focus { left: 8px; }
 
 /* Shell */
-.shell { display: flex; min-height: 100vh; }
-.sidebar { width: 232px; position: fixed; inset: 0 auto 0 0; background: var(--sidebar); color: var(--sidebar-ink); padding: 24px 14px; display: flex; flex-direction: column; overflow-y: auto; z-index: 10; }
+.shell { display: flex; min-height: 100vh; background: linear-gradient(to right, var(--sidebar) 232px, var(--bg) 232px); }
+.sidebar { width: 232px; flex-shrink: 0; position: sticky; top: 0; height: 100vh; background: var(--sidebar); color: var(--sidebar-ink); padding: 24px 14px; display: flex; flex-direction: column; overflow-y: auto; z-index: 10; }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 24px; font-weight: 700; margin: 0 10px 20px; color: #fff; }
 .brand span { font-weight: 400; color: #9fd1c2; margin-left: -4px; }
 .nav-label { font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: #9cbbb0; margin: 16px 12px 6px; }
@@ -50,7 +50,7 @@ tr.selected td { background: #f0f8f6; }
 .nav-item.current { background: #2a5348; color: #fff; font-weight: 600; }
 .nav-count { margin-left: auto; font-size: 12px; background: #c9b8ff; color: #23125e; padding: 0 7px; border-radius: 10px; }
 .safety-card { margin-top: auto; border: 1px solid #36554d; border-radius: var(--radius); padding: 14px; font-size: 13px; display: grid; gap: 6px; color: #d3e4dd; }
-.main-wrap { margin-left: 232px; width: calc(100% - 232px); min-width: 0; }
+.main-wrap { flex: 1; min-width: 0; }
 .topbar { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 32px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .breadcrumb { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .top-actions { display: flex; gap: 10px; align-items: center; }
@@ -202,13 +202,12 @@ main { padding: 28px 32px 0; max-width: 1400px; }
   .row-end { justify-content: flex-start; }
 }
 @media (max-width: 860px) {
-  .sidebar { position: static; width: 100%; padding: 12px 16px; }
-  .shell { flex-direction: column; }
+  .sidebar { position: static; width: 100%; height: auto; padding: 12px 16px; }
+  .shell { flex-direction: column; background: var(--bg); }
   .sidebar nav { display: flex; flex-wrap: wrap; gap: 4px; }
   .nav-label, .safety-card { display: none; }
   .nav-item { width: auto; padding: 6px 10px; font-size: 13px; }
   .brand { margin: 0 0 8px; font-size: 20px; }
-  .main-wrap { margin-left: 0; width: 100%; }
   .topbar { padding: 0 16px; }
   main { padding: 20px 16px 0; }
   .hero { flex-direction: column; align-items: flex-start; }

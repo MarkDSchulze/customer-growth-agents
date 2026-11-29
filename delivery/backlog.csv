@@ -14,6 +14,17 @@ CG-012,Operator console and browser tests,P0,implemented
 CG-013,Conversion cohorts and uncertainty,P0,implemented
 CG-014,Policy isolation and recovery verification,P0,implemented
 CG-015,Production SLO and governance approval,P0,pending_external_validation
-CG-016,Vendor sandbox connector,P1,pending
-CG-017,Sales qualification and task mutation,P1,pending
-CG-018,Advertising audience activation and regional scaling,P2,pending
+CG-016,Vendor sandbox connector,P1,implemented_pending_account_acceptance
+CG-017,Sales qualification and task mutation,P1,partially_implemented
+CG-018,Advertising audience activation and regional scaling,P2,partially_implemented
+CG-019,Domain-specific deterministic assessments and findings,P0,implemented
+CG-020,Business decision explanations and reason catalog,P0,implemented
+CG-021,Regional outcome capture and experiment measurement,P0,implemented
+CG-022,Cross-domain synthetic customer stories,P0,implemented
+CG-023,Customer journey and workflow trace views,P0,implemented
+CG-024,Five-domain operator console and design system,P0,implemented
+CG-025,Durable-stack verification of v0.3 (Kafka/Temporal),P0,pending_environment
+CG-026,Fulfillment and onboarding signals,P1,pending
+CG-027,Marketing campaign planning and journey design,P1,pending
+CG-028,Ranking across competing cross-domain actions,P2,pending
+CG-029,Holdout-based demo experiment population,P2,pending

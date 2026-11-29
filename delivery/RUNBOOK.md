@@ -28,7 +28,7 @@ Vendor fault modes: `healthy`, `unavailable`, `permanent`, `timeout_after_accept
 
 Set `requireApproval: true` in the versioned policy before creating new workflows to require review. Decisions wait at APPROVAL_PENDING. An authenticated admin with `identityType=human` can `POST /v1/approvals/{workflowId}/decisions` with `{"decision":"approved"}` or `rejected`. Workload identities cannot approve; requestor and approver must differ. Approval expires after one hour; eligibility is rechecked after approval. The workflow observation window defaults to 72 hours. Policy changes require a new version and contract/regression checks.
 
-The console currently exposes trace/kill/cancel/replay controls; approval decisions use the authenticated API. No broad production tool authority is granted by an approval.
+Since 0.3.0 the console exposes approve/reject for regional (v2) workflows; v1 approvals still use the authenticated API. No broad production tool authority is granted by an approval.
 
 ## Rollback and recovery
 
@@ -53,3 +53,15 @@ Cancel via `/v2/workflows/{id}/cancel`; replay recoverable review failures via `
 Use `/v2/audit/export` with an all-purpose-scoped tenant admin token for NDJSON hash-chain evidence. Export snapshots a high-water sequence and pages without holding a database transaction over the network. `scripts/archive_audit.py --token-file <private-file> --output <export.ndjson>` verifies the chain; optional `--bucket`, `--kms-key` and `--account` write a KMS-encrypted, 365-day COMPLIANCE Object Lock object. Run only with an approved AWS role. Avoid placing tokens on command lines. The operator CLI buffers the tenant export, so schedule bounded export sizes.
 
 Migration 002 adds normalized v2 tables/RLS and leaves v1 data/contracts intact. Stop new v2 ingress and drain/reconcile pending actions before rolling back code; preserve all v2 audit, assignment, identity and receipt records. Restore databases and Temporal/broker checkpoints together in an isolated rehearsal before production. See [AWS setup](../infrastructure/aws/README.md) and [connector configuration](CONNECTORS.md).
+
+## Version 0.3 investigation and measurement
+
+**Investigate a failed workflow.** Console → Workflows → filter *failed review* → Inspect. The detail panel states the reason in plain language (for example "The adapter could not confirm status; nothing is resent until reconciled") and the next step. Open *Operator trace* for the hash-chained audit records of that workflow (`GET /v2/workflows/{id}/trace`), including correlation ID, policy version and plan hash. Restore the adapter, then **Reconcile and replay**: replay reconciles the provider receipt by stable action key before any send and rechecks current policy, so an accepted action is never duplicated. A completed workflow cannot be replayed (`NOT_REPLAYABLE`).
+
+**Follow a customer.** Console → Customers, or `GET /v2/customers/{ref}/journey`. The response is filtered to the caller's purposes: a token without `cart_recovery` does not see cart workflows or order outcomes.
+
+**Outcomes.** Systems of record post authoritative outcomes to `POST /v2/outcomes` from a source bound in `GROWTH_SOURCE_BINDINGS`. Re-sending the same `outcomeId` with identical content is a no-op; different content is rejected with `OUTCOME_ID_CONFLICT` and must be investigated, not overwritten. `order_placed` outcomes also suppress recovery for that customer for 72 hours. Outcomes are insert-only for the application role.
+
+**Read measurement correctly.** `GET /v2/measurement` labels each experiment `not_randomized`, `insufficient_sample` or `experimental_estimate`. Report incremental contribution margin only for `experimental_estimate` (randomized, at least 100 customers per arm, all 72-hour windows complete). Attributed revenue is never incremental revenue. Service recovery is never withheld, so it has no control group by design.
+
+**Migration 003** adds `enterprise_outcome` with forced RLS and is idempotent (`scripts/migrate.py` records version 3). Rollback is application rollback; keep the table and its audit records.
