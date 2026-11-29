@@ -372,6 +372,82 @@ components:
       - enabled
       title: KillCommand
       type: object
+    OutcomeEvent:
+      additionalProperties: false
+      description: Authoritative business outcome (order, conversion, renewal) from
+        a system of record.
+      properties:
+        amount:
+          anyOf:
+          - minimum: 0.0
+            type: number
+          - type: string
+          - type: 'null'
+          title: Amount
+        contributionMargin:
+          anyOf:
+          - minimum: -10000000.0
+            type: number
+          - type: string
+          - type: 'null'
+          title: Contributionmargin
+        currency:
+          anyOf:
+          - pattern: ^[A-Z]{3}$
+            type: string
+          - type: 'null'
+          title: Currency
+        customerRef:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Customerref
+          type: string
+        eventType:
+          const: growth.outcome.v1
+          default: growth.outcome.v1
+          title: Eventtype
+          type: string
+        occurredAt:
+          format: date-time
+          title: Occurredat
+          type: string
+        outcome:
+          enum:
+          - order_placed
+          - lead_converted
+          - audience_converted
+          - case_resolved
+          - retention_renewed
+          title: Outcome
+          type: string
+        outcomeId:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Outcomeid
+          type: string
+        region:
+          enum:
+          - us-east-1
+          - eu-west-1
+          - ap-southeast-2
+          title: Region
+          type: string
+        source:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Source
+          type: string
+        tenantId:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Tenantid
+          type: string
+      required:
+      - outcomeId
+      - tenantId
+      - region
+      - customerRef
+      - outcome
+      - occurredAt
+      - source
+      title: OutcomeEvent
+      type: object
     Product:
       additionalProperties: false
       properties:
@@ -1271,6 +1347,37 @@ paths:
       summary: Connectors
       tags:
       - Enterprise orchestration
+  /v2/customers/{customer}/journey:
+    get:
+      operationId: customer_journey_v2_customers__customer__journey_get
+      parameters:
+      - in: path
+        name: customer
+        required: true
+        schema:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Customer
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Customer Journey V2 Customers  Customer  Journey Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Customer Journey
+      tags:
+      - Enterprise orchestration
   /v2/events:
     post:
       operationId: ingest_v2_events_post
@@ -1330,6 +1437,23 @@ paths:
       summary: Identity Binding
       tags:
       - Enterprise orchestration
+  /v2/measurement:
+    get:
+      operationId: measurement_v2_measurement_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Measurement V2 Measurement Get
+                type: object
+          description: Successful Response
+      security:
+      - HTTPBearer: []
+      summary: Measurement
+      tags:
+      - Enterprise orchestration
   /v2/operations:
     get:
       operationId: operations_v2_operations_get
@@ -1345,6 +1469,36 @@ paths:
       security:
       - HTTPBearer: []
       summary: Operations
+      tags:
+      - Enterprise orchestration
+  /v2/outcomes:
+    post:
+      description: Authoritative business outcome used for measurement and order suppression.
+      operationId: outcome_v2_outcomes_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OutcomeEvent'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Outcome V2 Outcomes Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Outcome
       tags:
       - Enterprise orchestration
   /v2/simulation/context:
@@ -1700,5 +1854,35 @@ paths:
       security:
       - HTTPBearer: []
       summary: Replay
+      tags:
+      - Enterprise orchestration
+  /v2/workflows/{wid}/trace:
+    get:
+      operationId: workflow_trace_v2_workflows__wid__trace_get
+      parameters:
+      - in: path
+        name: wid
+        required: true
+        schema:
+          title: Wid
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Workflow Trace V2 Workflows  Wid  Trace Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Workflow Trace
       tags:
       - Enterprise orchestration

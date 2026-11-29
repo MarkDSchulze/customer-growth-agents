@@ -446,6 +446,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/customers/{customer}/journey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Customer Journey */
+        get: operations["customer_journey_v2_customers__customer__journey_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/events": {
         parameters: {
             query?: never;
@@ -480,6 +497,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/measurement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Measurement */
+        get: operations["measurement_v2_measurement_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/operations": {
         parameters: {
             query?: never;
@@ -491,6 +525,26 @@ export interface paths {
         get: operations["operations_v2_operations_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Outcome
+         * @description Authoritative business outcome used for measurement and order suppression.
+         */
+        post: operations["outcome_v2_outcomes_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -695,6 +749,23 @@ export interface paths {
         put?: never;
         /** Replay */
         post: operations["replay_v2_workflows__wid__replay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/workflows/{wid}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Workflow Trace */
+        get: operations["workflow_trace_v2_workflows__wid__trace_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -947,6 +1018,47 @@ export interface components {
         KillCommand: {
             /** Enabled */
             enabled: boolean;
+        };
+        /**
+         * OutcomeEvent
+         * @description Authoritative business outcome (order, conversion, renewal) from a system of record.
+         */
+        OutcomeEvent: {
+            /** Amount */
+            amount?: number | string | null;
+            /** Contributionmargin */
+            contributionMargin?: number | string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Customerref */
+            customerRef: string;
+            /**
+             * Eventtype
+             * @default growth.outcome.v1
+             * @constant
+             */
+            eventType: "growth.outcome.v1";
+            /**
+             * Occurredat
+             * Format: date-time
+             */
+            occurredAt: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "order_placed" | "lead_converted" | "audience_converted" | "case_resolved" | "retention_renewed";
+            /** Outcomeid */
+            outcomeId: string;
+            /**
+             * Region
+             * @enum {string}
+             */
+            region: "us-east-1" | "eu-west-1" | "ap-southeast-2";
+            /** Source */
+            source: string;
+            /** Tenantid */
+            tenantId: string;
         };
         /** Product */
         Product: {
@@ -1920,6 +2032,39 @@ export interface operations {
             };
         };
     };
+    customer_journey_v2_customers__customer__journey_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ingest_v2_events_post: {
         parameters: {
             query?: never;
@@ -1990,6 +2135,28 @@ export interface operations {
             };
         };
     };
+    measurement_v2_measurement_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     operations_v2_operations_get: {
         parameters: {
             query?: never;
@@ -2008,6 +2175,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    outcome_v2_outcomes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutcomeEvent"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2354,6 +2556,39 @@ export interface operations {
         };
     };
     replay_v2_workflows__wid__replay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    workflow_trace_v2_workflows__wid__trace_get: {
         parameters: {
             query?: never;
             header?: never;

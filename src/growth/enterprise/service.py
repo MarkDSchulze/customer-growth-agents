@@ -24,6 +24,7 @@ from growth.enterprise.contracts import (
     Tool,
 )
 from growth.enterprise.execution import Executor, SyntheticExecutor, validate_parameters
+from growth.enterprise.explain import explain
 from growth.enterprise.models import (
     Action,
     Assignment,
@@ -663,7 +664,7 @@ class EnterpriseService:
                 select(Action).where(Action.tenant == w.tenant, Action.workflow == w.id)
             )
         )
-        return {
+        view: dict[str, Any] = {
             "workflowId": w.id,
             "generation": w.generation,
             "tenantId": w.tenant,
@@ -688,10 +689,13 @@ class EnterpriseService:
                     "attempts": a.attempts,
                     "externalRef": a.external_ref,
                     "parameters": a.parameters,
+                    "approvedBy": a.approver,
                 }
                 for a in actions
             ],
         }
+        view["explanation"] = explain(view)
+        return view
 
     def get(self, identity: Principal, wid: str) -> dict[str, Any]:
         with unit(self.db, identity.tenant) as session:

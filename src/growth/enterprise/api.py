@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from typing import Any
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import StreamingResponse
 
 from growth.auth import Identity, require
@@ -11,6 +11,7 @@ from growth.enterprise.contracts import (
     BudgetDraft,
     CustomerContext,
     IdentityBinding,
+    OutcomeEvent,
     SignalEvent,
     TenantConfig,
 )
@@ -138,6 +139,48 @@ def routes(
             service.execute(identity.tenant, result["workflowId"])
         return result
 
+    @router.post("/outcomes", status_code=202)
+    def outcome(body: OutcomeEvent, identity: Identity) -> dict[str, Any]:
+        """Authoritative business outcome used for measurement and order suppression."""
+        require(identity, "producer", "admin")
+        import json
+
+        from growth.enterprise.measurement import record_outcome
+
+        binding = json.loads(source_bindings).get(body.source)
+        if (
+            not binding
+            or binding.get("tenantId") != identity.tenant
+            or binding.get("region") != identity.region
+        ):
+            raise DomainError("SOURCE_BINDING_DENIED", 403)
+        accepted = record_outcome(service, identity, body)
+        return {"accepted": accepted, "duplicate": not accepted}
+
+    @router.get("/measurement")
+    def measurement(identity: Identity) -> dict[str, Any]:
+        require(identity, "viewer", "operator", "admin")
+        from growth.enterprise.measurement import report
+
+        return report(service, identity)
+
+    @router.get("/customers/{customer}/journey")
+    def customer_journey(
+        identity: Identity,
+        customer: str = Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"),
+    ) -> dict[str, Any]:
+        require(identity, "viewer", "operator", "admin")
+        from growth.enterprise.measurement import journey
+
+        return journey(service, identity, customer)
+
+    @router.get("/workflows/{wid}/trace")
+    def workflow_trace(wid: str, identity: Identity) -> dict[str, Any]:
+        require(identity, "operator", "admin")
+        from growth.enterprise.measurement import trace
+
+        return trace(service, identity, wid)
+
     @router.get("/workflows")
     def workflows(
         identity: Identity,
@@ -243,7 +286,7 @@ def routes(
         require(identity, "admin", "operator")
         from sqlalchemy import func, select
 
-        from growth.enterprise.models import Action, Outbox, Workflow
+        from growth.enterprise.models import Action, Outbox, Receipt, Workflow
 
         with unit(service.db, identity.tenant) as session:
             service.config(session, identity.tenant, identity.region)
@@ -296,9 +339,60 @@ def routes(
                     .group_by(Action.state)
                 ).all()
             )
+            by_domain: dict[str, dict[str, int]] = {}
+            for domain, state, count in session.execute(
+                select(Action.domain, Action.state, func.count())
+                .join(
+                    Workflow,
+                    (Workflow.tenant == Action.tenant) & (Workflow.id == Action.workflow),
+                )
+                .where(Action.tenant == identity.tenant, Workflow.purpose.in_(identity.purposes))
+                .group_by(Action.domain, Action.state)
+            ).all():
+                by_domain.setdefault(domain, {})[state] = count
+            domain_reasons: dict[str, dict[str, int]] = {}
+            for domain, reason, count in session.execute(
+                select(Action.domain, Action.reason, func.count())
+                .join(
+                    Workflow,
+                    (Workflow.tenant == Action.tenant) & (Workflow.id == Action.workflow),
+                )
+                .where(
+                    Action.tenant == identity.tenant,
+                    Workflow.purpose.in_(identity.purposes),
+                    Action.state == "SUPPRESSED",
+                )
+                .group_by(Action.domain, Action.reason)
+            ).all():
+                domain_reasons.setdefault(domain, {})[reason or "UNKNOWN"] = count
+            signals = dict(
+                session.execute(
+                    select(Workflow.signal, func.count())
+                    .where(
+                        Workflow.tenant == identity.tenant, Workflow.purpose.in_(identity.purposes)
+                    )
+                    .group_by(Workflow.signal)
+                ).all()
+            )
+            receipts = session.scalar(
+                select(func.count())
+                .select_from(Receipt)
+                .join(
+                    Workflow,
+                    (Workflow.tenant == Receipt.tenant) & (Workflow.id == Receipt.workflow),
+                )
+                .where(Receipt.tenant == identity.tenant, Workflow.purpose.in_(identity.purposes))
+            )
             return {
                 "actions": action_counts,
                 "workflows": counts,
+                "domains": {
+                    d: {"actions": by_domain.get(d, {}), "suppressions": domain_reasons.get(d, {})}
+                    for d in ("Marketing", "Advertising", "Sales", "Commerce", "Service")
+                },
+                "signals": signals,
+                # Distinct accepted event IDs that joined an existing workflow (no new actions).
+                "deduplicatedSignals": max(0, (receipts or 0) - sum(signals.values())),
                 "policyDenials": denied,
                 "outboxPending": pending,
                 "region": service.region,

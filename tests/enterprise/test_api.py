@@ -45,10 +45,10 @@ def test_api_full_portfolio_approval_and_export(enterprise):
         page = client.get("/v2/workflows?limit=2").json()
         assert len(page["items"]) == 2 and page["nextCursor"]
         rest = client.get("/v2/workflows?limit=200&cursor=" + page["nextCursor"]).json()["items"]
-        assert len(rest) == 5
+        assert len(rest) == 9
         all_workflows = client.get("/v2/workflows").json()["items"]
         metrics = client.get("/v2/operations").json()
-        assert sum(metrics["workflows"].values()) == 7
+        assert sum(metrics["workflows"].values()) == 11
         assert metrics["actions"]["ACCEPTED"] > 0
         filtered = client.get("/v2/workflows", params={"state": "APPROVAL_PENDING"}).json()
         assert len(filtered["items"]) == 1
@@ -88,6 +88,39 @@ def test_api_full_portfolio_approval_and_export(enterprise):
 
         verify([json.loads(line) for line in export.text.splitlines()])
         assert client.get("/v2/connectors").json()["liveActionsEnabled"] is False
+        # Cross-domain view: one customer, three signals, an outcome and an explanation each.
+        story = client.get("/v2/customers/cust-enterprise-004/journey").json()
+        assert [w["signal"] for w in story["workflows"]] == [
+            "service_risk",
+            "cart_abandoned",
+            "case_resolved",
+        ]
+        assert story["workflows"][1]["explanation"]["actions"][0]["why"][0]["code"] == (
+            "OPEN_CRITICAL_CASE"
+        )
+        assert [o["outcome"] for o in story["outcomes"]] == ["retention_renewed"]
+        assert client.get("/v2/customers/bad%20ref/journey").status_code == 422
+        scoped_story = client.get("/v2/customers/cust-enterprise-004/journey", headers=denied)
+        assert [w["signal"] for w in scoped_story.json()["workflows"]] == [
+            "service_risk",
+            "case_resolved",
+        ]
+        trace = client.get(f"/v2/workflows/{wid}/trace").json()["events"]
+        operations = [e["operation"] for e in trace]
+        assert operations[0] == "event.accepted" and "approval.decision" in operations
+        assert client.get(f"/v2/workflows/{wid}/trace", headers=denied).status_code == 403
+        report = client.get("/v2/measurement").json()
+        cart = next(e for e in report["experiments"] if e["purpose"] == "cart_recovery")
+        assert cart["evidenceLevel"] == "not_randomized"
+        assert cart["cohorts"]["treatment"]["attributedRevenueByCurrency"] == {"USD": 120.0}
+        assert "not incremental" in report["disclaimer"]
+        assert metrics["domains"]["Service"]["actions"]["ACCEPTED"] == 2
+        assert metrics["domains"]["Marketing"]["suppressions"]["OPEN_CRITICAL_CASE"] == 1
+        # Re-running the demo is deduplicated at the aggregate: no new workflows or actions.
+        assert client.post("/v2/simulation/demo").status_code == 200
+        again = client.get("/v2/operations").json()
+        assert again["workflows"] == client.get("/v2/operations").json()["workflows"]
+        assert sum(again["workflows"].values()) == 11 and again["deduplicatedSignals"] == 11
 
 
 def test_immutable_archive_scope_and_encryption(enterprise):

@@ -1,0 +1,113 @@
+{
+  "additionalProperties": false,
+  "description": "Authoritative business outcome (order, conversion, renewal) from a system of record.",
+  "properties": {
+    "amount": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Amount"
+    },
+    "contributionMargin": {
+      "anyOf": [
+        {
+          "minimum": -10000000.0,
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Contributionmargin"
+    },
+    "currency": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Z]{3}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Currency"
+    },
+    "customerRef": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+      "title": "Customerref",
+      "type": "string"
+    },
+    "eventType": {
+      "const": "growth.outcome.v1",
+      "default": "growth.outcome.v1",
+      "title": "Eventtype",
+      "type": "string"
+    },
+    "occurredAt": {
+      "format": "date-time",
+      "title": "Occurredat",
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "order_placed",
+        "lead_converted",
+        "audience_converted",
+        "case_resolved",
+        "retention_renewed"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "outcomeId": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+      "title": "Outcomeid",
+      "type": "string"
+    },
+    "region": {
+      "enum": [
+        "us-east-1",
+        "eu-west-1",
+        "ap-southeast-2"
+      ],
+      "title": "Region",
+      "type": "string"
+    },
+    "source": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+      "title": "Source",
+      "type": "string"
+    },
+    "tenantId": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+      "title": "Tenantid",
+      "type": "string"
+    }
+  },
+  "required": [
+    "outcomeId",
+    "tenantId",
+    "region",
+    "customerRef",
+    "outcome",
+    "occurredAt",
+    "source"
+  ],
+  "title": "OutcomeEvent",
+  "type": "object"
+}

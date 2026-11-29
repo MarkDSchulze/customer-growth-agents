@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Literal, cast
 from uuid import UUID
 
@@ -153,6 +154,8 @@ class Candidate(DTO):
     parameters: dict[str, str]
     reasonCodes: list[Ref]
     disposition: Literal["eligible", "suppressed", "recommendation"]
+    # Positive, deterministic evidence for an eligible candidate. Never grants authority.
+    rationale: list[Ref] = Field(default_factory=list, max_length=12)
 
 
 class Decision(DTO):
@@ -213,4 +216,45 @@ class IdentityBinding(DTO):
             for v in self.shopifyVariants
         ):
             raise ValueError("invalid product variant reference")
+        return self
+
+
+OutcomeKind = Literal[
+    "order_placed", "lead_converted", "audience_converted", "case_resolved", "retention_renewed"
+]
+# Outcomes that count as conversion for each experiment purpose.
+PURPOSE_OUTCOMES: dict[str, set[str]] = {
+    "cart_recovery": {"order_placed"},
+    "commerce_personalization": {"order_placed"},
+    "lead_qualification": {"lead_converted"},
+    "audience_activation": {"audience_converted", "order_placed"},
+    "service_recovery": {"retention_renewed", "order_placed"},
+}
+
+
+class OutcomeEvent(DTO):
+    """Authoritative business outcome (order, conversion, renewal) from a system of record."""
+
+    outcomeId: Ref
+    eventType: Literal["growth.outcome.v1"] = "growth.outcome.v1"
+    tenantId: Ref
+    region: Region
+    customerRef: Ref
+    outcome: OutcomeKind
+    occurredAt: datetime
+    source: Ref
+    amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    contributionMargin: Decimal | None = Field(
+        default=None, ge=-10000000, max_digits=12, decimal_places=2
+    )
+    currency: Currency | None = None
+
+    @model_validator(mode="after")
+    def consistent(self) -> "OutcomeEvent":
+        if self.occurredAt.tzinfo is None:
+            raise ValueError("occurredAt requires timezone")
+        if (self.amount is not None or self.contributionMargin is not None) != (
+            self.currency is not None
+        ):
+            raise ValueError("currency required exactly when a value is supplied")
         return self

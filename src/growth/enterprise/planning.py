@@ -1,7 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Protocol
+from typing import Literal, Protocol
 
 from growth.db import now
 from growth.enterprise.contracts import (
@@ -24,14 +24,94 @@ class ModelGateway(Protocol):
     def advise(self, domain: Domain, facts: dict[str, bool | int]) -> tuple[Advice, str]: ...
 
 
+EvidenceName = Literal[
+    "consent", "service", "order", "inventory", "lead_fit", "engagement", "recovery"
+]
+
+
+def lead_score(lead_fit: int, engagement: int) -> int:
+    """Sales qualification score: fit carries 70%, observed engagement 30%."""
+    return (lead_fit * 7 + engagement * 3) // 10
+
+
+def lead_tier(score: int) -> str:
+    return "PRIORITY_A" if score >= 80 else "PRIORITY_B" if score >= 60 else "PRIORITY_C"
+
+
 class DeterministicGateway:
+    """Domain-specific deterministic baseline; also the fallback for any model provider."""
+
     def advise(self, domain: Domain, facts: dict[str, bool | int]) -> tuple[Advice, str]:
+        # Missing facts take the conservative interpretation (no priority for promotion).
+        def fact(name: str, default: bool | int) -> int:
+            return int(facts.get(name, default))
+
+        severe = bool(fact("severeCase", True))
+        evidence: list[EvidenceName]
+        if domain == "Service":
+            priority = 100 if severe else 60 if fact("serviceRecovered", False) else 20
+            evidence = ["service", "recovery"]
+        elif domain == "Commerce":
+            open_cart = not fact("ordered", True) and fact("availableProducts", 0) > 0
+            priority = 0 if severe else 70 if open_cart else 10
+            evidence = ["order", "inventory"]
+        elif domain == "Sales":
+            priority = 0 if severe else lead_score(fact("leadFit", 0), fact("engagement", 0))
+            evidence = ["lead_fit", "engagement"]
+        elif domain == "Marketing":
+            priority = 0 if severe or not fact("emailConsent", False) else fact("engagement", 0)
+            evidence = ["consent", "engagement", "service"]
+        else:
+            priority = 0 if severe or not fact("advertisingConsent", False) else 60
+            evidence = ["consent", "service"]
         return Advice(
-            domain=domain,
-            priority=int(facts["leadFit"]),
-            confidence=1,
-            evidence=["consent", "service", "inventory", "lead_fit"],
-        ), "deterministic-v2"
+            domain=domain, priority=priority, confidence=1, evidence=evidence
+        ), "deterministic-v3"
+
+
+# Signals each domain acts on with its governed tool; other domains contribute context only.
+ACTS_ON: dict[Domain, set[str]] = {
+    "Marketing": {"cart_abandoned", "lead_submitted", "case_resolved"},
+    "Sales": {"lead_submitted", "product_interest"},
+    "Commerce": {"product_interest", "cart_abandoned"},
+    "Advertising": {"audience_requested"},
+    "Service": {"service_risk", "case_resolved"},
+}
+
+
+def findings(domain: Domain, context: CustomerContext) -> list[str]:
+    """Deterministic, explainable domain assessment codes computed from authorized context."""
+    eligible = [p for p in context.products if p.inStock and p.entitled and p.priceCurrent]
+    if domain == "Service":
+        return [
+            "CRITICAL_CASE_OPEN" if context.severeCase else "NO_CRITICAL_CASE",
+            *(["RECOVERY_CONFIRMED"] if context.serviceRecovered else []),
+        ]
+    if domain == "Commerce":
+        return [
+            "ORDER_COMPLETED" if context.ordered else "NO_RECENT_ORDER",
+            "ELIGIBLE_PRODUCT_AVAILABLE" if eligible else "NO_ELIGIBLE_PRODUCT",
+            *(["PRICE_NOT_CURRENT"] if any(not p.priceCurrent for p in context.products) else []),
+        ]
+    if domain == "Sales":
+        score = lead_score(context.leadFit, context.engagement)
+        return [
+            lead_tier(score),
+            "STRATEGIC_ACCOUNT" if context.accountTier == "strategic" else "SELF_SERVICE_ACCOUNT",
+            *(["SELLER_TASK_EXISTS"] if context.sellerTaskExists else []),
+        ]
+    if domain == "Marketing":
+        return [
+            "EMAIL_CONSENT_GRANTED" if context.emailConsent else "CONSENT_DENIED",
+            "ENGAGEMENT_HIGH" if context.engagement >= 60 else "ENGAGEMENT_LOW",
+            *(["PROMOTION_SUPPRESSED_BY_SERVICE"] if context.severeCase else []),
+        ]
+    return [
+        "ADVERTISING_CONSENT_GRANTED"
+        if context.advertisingConsent
+        else "ADVERTISING_CONSENT_DENIED",
+        *(["PROMOTION_SUPPRESSED_BY_SERVICE"] if context.severeCase else []),
+    ]
 
 
 @dataclass(frozen=True)
@@ -85,6 +165,9 @@ def build(
             "advice": advice.model_dump(),
             "modelVersion": version,
             "state": "COMPLETED",
+            "role": "constraint" if domain in ("Service", "Commerce") else "growth",
+            "actsOnSignal": signal in ACTS_ON[domain],
+            "findings": findings(domain, context),
             "dependencies": [] if domain in ("Service", "Commerce") else ["Service", "Commerce"],
         }
 
@@ -97,7 +180,13 @@ def build(
     candidates: list[Candidate] = []
     base_denials = eligibility(context, purpose)
 
-    def add(domain: Domain, score: int, parameters: dict[str, str], extra: list[str]) -> None:
+    def add(
+        domain: Domain,
+        score: int,
+        parameters: dict[str, str],
+        extra: list[str],
+        rationale: list[str] | None = None,
+    ) -> None:
         denied = base_denials + extra
         if domain not in tenant.allowedDomains:
             denied.append("DOMAIN_DENIED")
@@ -109,6 +198,7 @@ def build(
                 parameters=parameters,
                 reasonCodes=denied or ["ELIGIBLE"],
                 disposition="suppressed" if denied else "eligible",
+                rationale=rationale or [],
             )
         )
 
@@ -133,9 +223,11 @@ def build(
                 if signal == "case_resolved" and not context.serviceRecovered
                 else []
             ),
+            ["EMAIL_CONSENT_GRANTED", "APPROVED_JOURNEY_TEMPLATE"]
+            + (["RECOVERY_CONFIRMED"] if signal == "case_resolved" else []),
         )
     if signal in ("lead_submitted", "product_interest"):
-        score = (context.leadFit * 7 + context.engagement * 3) // 10
+        score = lead_score(context.leadFit, context.engagement)
         add(
             "Sales",
             score,
@@ -143,6 +235,13 @@ def build(
             promotional
             + (["LEAD_UNQUALIFIED"] if score < 60 else [])
             + (["SELLER_TASK_EXISTS"] if context.sellerTaskExists else []),
+            [
+                lead_tier(score),
+                "ROUTE_STRATEGIC_ACCOUNT_TEAM"
+                if context.accountTier == "strategic"
+                else "ROUTE_INSIDE_SALES",
+                "ENGAGEMENT_HIGH" if context.engagement >= 60 else "ENGAGEMENT_LOW",
+            ],
         )
     if signal in ("product_interest", "cart_abandoned"):
         add(
@@ -152,6 +251,7 @@ def build(
             promotional
             + (["ORDER_COMPLETED"] if context.ordered else [])
             + ([] if stock else ["NO_ELIGIBLE_PRODUCT"]),
+            ["IN_STOCK_ENTITLED_CURRENT_PRICE", "NO_RECENT_ORDER"],
         )
     if signal == "audience_requested":
         add(
@@ -159,6 +259,7 @@ def build(
             65,
             {"audienceRef": context.audienceRef},
             promotional + ([] if context.advertisingConsent else ["ADVERTISING_CONSENT_DENIED"]),
+            ["ADVERTISING_CONSENT_GRANTED", "APPROVED_AUDIENCE_DEFINITION", "NO_SPEND_AUTHORITY"],
         )
     if signal in ("service_risk", "case_resolved"):
         add(
@@ -168,6 +269,7 @@ def build(
             []
             if context.severeCase or context.serviceRecovered
             else ["SERVICE_CONTEXT_UNVERIFIED"],
+            ["CRITICAL_CASE_OPEN" if context.severeCase else "RECOVERY_CONFIRMED"],
         )
     candidates.sort(key=lambda c: (-c.score, c.domain))
     return Plan(candidates, agents)

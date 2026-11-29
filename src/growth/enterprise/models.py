@@ -3,6 +3,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -172,3 +173,28 @@ class IngestWindow(Base):
     tenant: Mapped[str] = mapped_column(String(96), primary_key=True)
     minute: Mapped[int] = mapped_column(Integer, primary_key=True)
     count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Outcome(Base):
+    """Business outcome observed by an authoritative system; analytical, never operational."""
+
+    __tablename__ = "enterprise_outcome"
+    __table_args__ = (
+        Index("enterprise_outcome_customer", "tenant", "customer", "occurred"),
+        CheckConstraint(
+            "kind IN ('order_placed','lead_converted','audience_converted','case_resolved',"
+            "'retention_renewed')"
+        ),
+        CheckConstraint("amount_minor IS NULL OR amount_minor >= 0"),
+    )
+    tenant: Mapped[str] = mapped_column(String(96), primary_key=True)
+    id: Mapped[str] = mapped_column(String(96), primary_key=True)
+    region: Mapped[str] = mapped_column(String(32))
+    customer: Mapped[str] = mapped_column(String(96))
+    kind: Mapped[str] = mapped_column(String(32))
+    amount_minor: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    margin_minor: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    occurred: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    source: Mapped[str] = mapped_column(String(96))
+    digest: Mapped[str] = mapped_column(String(64))
