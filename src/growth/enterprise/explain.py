@@ -284,7 +284,10 @@ def explain(view: dict[str, Any]) -> dict[str, Any]:
                 if action["state"] in {"PLANNED", "AWAITING_APPROVAL", "EXECUTING", "RETRY_PENDING"}
                 else "review",
                 "why": [reason(code) for code in dict.fromkeys(blocked + planned) if code],
-                "rationale": [FINDINGS.get(code, code) for code in candidate.get("rationale", [])],
+                # Positive evidence is shown only when policy did not block the action.
+                "rationale": []
+                if action["state"] in {"SUPPRESSED", "REJECTED"}
+                else [FINDINGS.get(code, code) for code in candidate.get("rationale", [])],
                 "evidence": action.get("externalRef"),
                 "approvedBy": action.get("approvedBy"),
             }

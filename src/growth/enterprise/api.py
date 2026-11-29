@@ -157,6 +157,23 @@ def routes(
         accepted = record_outcome(service, identity, body)
         return {"accepted": accepted, "duplicate": not accepted}
 
+    @router.get("/catalog")
+    def catalog(identity: Identity) -> dict[str, Any]:
+        """Explanation catalog shared by the console; descriptive only, never authority."""
+        require(identity, "viewer", "operator", "admin", "platform_admin")
+        from growth.enterprise import explain
+
+        return {
+            "signals": explain.SIGNALS,
+            "tools": explain.TOOLS,
+            "reasons": {
+                code: {"category": category, "explanation": text}
+                for code, (category, text) in explain.REASONS.items()
+            },
+            "findings": explain.FINDINGS,
+            "gatewayChecks": explain.GATEWAY_CHECKS,
+        }
+
     @router.get("/measurement")
     def measurement(identity: Identity) -> dict[str, Any]:
         require(identity, "viewer", "operator", "admin")

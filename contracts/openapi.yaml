@@ -1330,6 +1330,25 @@ paths:
       summary: Audit
       tags:
       - Enterprise orchestration
+  /v2/catalog:
+    get:
+      description: Explanation catalog shared by the console; descriptive only, never
+        authority.
+      operationId: catalog_v2_catalog_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Catalog V2 Catalog Get
+                type: object
+          description: Successful Response
+      security:
+      - HTTPBearer: []
+      summary: Catalog
+      tags:
+      - Enterprise orchestration
   /v2/connectors:
     get:
       operationId: connectors_v2_connectors_get

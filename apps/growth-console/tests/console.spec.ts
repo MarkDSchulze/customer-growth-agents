@@ -1,77 +1,124 @@
 import AxeBuilder from '@axe-core/playwright';
-import {test,expect} from '@playwright/test';
+import {test, expect, type Page} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
 
-const root=resolve('../..');
-const token=()=>execFileSync(resolve(root,'.venv/bin/python'),['scripts/mint_token.py'],{cwd:root,encoding:'utf8'}).trim();
+const root = resolve('../..');
+const token = () => execFileSync(resolve(root, '.venv/bin/python'), ['scripts/mint_token.py'], {cwd: root, encoding: 'utf8'}).trim();
+const nav = (page: Page, name: string) => page.getByRole('navigation', {name: 'Main navigation'}).getByRole('button', {name, exact: true});
 
-test('operator connects, runs demo, inspects audit and controls execution',async({page})=>{
-  const errors:string[]=[];
-  page.on('pageerror',error=>errors.push(error.message));
+async function accessible(page: Page) {
+  const result = await new AxeBuilder({page}).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(result.violations.map(v => ({id: v.id, nodes: v.nodes.map(n => n.target)}))).toEqual([]);
+}
+
+async function connect(page: Page) {
   await page.goto('/');
-  await expect(page.getByRole('heading',{name:'Growth command center'})).toBeVisible();
   await page.getByLabel('Local access token').fill(token());
-  await page.getByRole('button',{name:'Connect workspace'}).click();
+  await page.getByRole('button', {name: 'Connect workspace'}).click();
   await expect(page.getByText('Policy controls active')).toBeVisible();
-  await page.getByRole('button',{name:'Run synthetic demo'}).click();
-  await expect(page.getByRole('button',{name:'Run synthetic demo'})).toBeEnabled();
-  await expect(page.getByRole('button',{name:'Inspect cart-demo-001'})).toBeVisible();
-  await page.screenshot({path:'test-results/overview.png',fullPage:true});
-  const accessibility=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa']).analyze();
-  expect(accessibility.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)}))).toEqual([]);
-  await page.getByRole('button',{name:'Inspect cart-demo-001'}).click();
-  const details=page.getByRole('dialog',{name:'Journey details'});
-  await expect(details).toBeVisible();
-  await expect(details.locator('dd').filter({hasText:'open critical case'})).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(details).not.toBeVisible();
-  await page.getByRole('button',{name:'Governance',exact:true}).click();
-  await page.getByRole('button',{name:'Pause all tenant actions'}).click();
-  await page.getByRole('button',{name:'Pause actions',exact:true}).click();
-  await expect(page.getByText('Outbound actions paused')).toBeVisible();
-  await page.getByRole('button',{name:'Resume tenant actions'}).click();
-  await page.getByRole('button',{name:'Resume actions',exact:true}).click();
-  await expect(page.getByText('Policy controls active')).toBeVisible();
-  await page.getByRole('button',{name:'Activity log',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Correlated audit trail'})).toBeVisible();
+}
+
+test.describe.configure({mode: 'serial'});
+
+test('business stakeholder follows the flagship journey from overview to explanation', async ({page}) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await connect(page);
+  await expect(page.getByRole('heading', {name: 'Enterprise overview'})).toBeVisible();
+  await page.getByRole('button', {name: 'Run cross-domain demo'}).first().click();
+  await expect(page.getByRole('button', {name: 'Open Service workspace'})).toBeVisible();
+  await expect(page.getByRole('button', {name: /Inspect cust-enterprise-004 Abandoned cart/})).toBeVisible();
+  await accessible(page);
+  await page.screenshot({path: 'test-results/overview.png', fullPage: true});
+
+  // Service risk suppresses a cart promotion for the same customer, explained in plain language.
+  await page.getByRole('button', {name: /Inspect cust-enterprise-004 Abandoned cart/}).click();
+  const detail = page.getByRole('region', {name: 'Workflow details'});
+  await expect(detail.getByText('Suppressed: An unresolved critical service case suppresses promotional activity', {exact: false}).first()).toBeVisible();
+  await expect(detail.getByText('Critical service case open')).toBeVisible();
+  await expect(detail.locator('.assessment')).toHaveCount(5);
+  await detail.getByRole('button', {name: 'Customer journey'}).click();
+  await expect(page.getByRole('heading', {name: 'Customer journeys'})).toBeVisible();
+  await expect(page.getByText('Outcome: retention renewed')).toBeVisible();
+  await page.getByRole('button', {name: 'Close workflow details'}).click();
+  await expect(detail).not.toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test('mobile layout, keyboard controls and invalid authentication',async({page})=>{
-  await page.setViewportSize({width:390,height:844});
-  await page.goto('/');
-  await page.getByLabel('Local access token').fill('invalid');
-  await page.getByRole('button',{name:'Connect workspace'}).click();
-  await expect(page.getByRole('alert').filter({hasText:'invalid token'})).toContainText('invalid token');
-  await expect(page.getByLabel('Local access token')).toBeVisible();
-  await page.screenshot({path:'test-results/mobile.png',fullPage:true});
-  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
-  const overflowing=await page.evaluate(()=>Array.from(document.querySelectorAll('*')).filter(e=>e.getBoundingClientRect().right>innerWidth+1).map(e=>({tag:e.tagName,cls:e.className,right:e.getBoundingClientRect().right})).slice(0,20));
-  expect(overflow,JSON.stringify(overflowing)).toBe(false);
+test('operator approves advertising, inspects trace and manages the kill switch', async ({page}) => {
+  await connect(page);
+  await page.getByRole('button', {name: 'Run cross-domain demo'}).first().click();
+  await nav(page, 'Workflows').click();
+  await page.getByLabel('Workflow status', {exact: true}).selectOption('APPROVAL_PENDING');
+  await expect(page.getByRole('button', {name: /Inspect cust-enterprise-000/})).toHaveCount(0);
+  await page.getByRole('button', {name: 'Inspect cust-enterprise-002 Audience activation request'}).click();
+  const detail = page.getByRole('region', {name: 'Workflow details'});
+  await detail.getByRole('button', {name: 'Approve bound plan and recheck'}).click();
+  await expect(detail.getByText('Executed; adapter receipt recorded')).toBeVisible();
+  await expect(detail.getByText(/Approved by local-operator/)).toBeVisible();
+  await detail.getByText(/Operator trace/).click();
+  await expect(detail.getByText('approval.decision')).toBeVisible();
+  await accessible(page);
+  await page.screenshot({path: 'test-results/workflow.png', fullPage: true});
+
+  await nav(page, 'Governance').click();
+  await page.getByRole('button', {name: 'Pause all tenant actions'}).click();
+  await page.getByRole('button', {name: 'Pause actions', exact: true}).click();
+  await expect(page.getByText('Outbound actions paused').first()).toBeVisible();
+  await page.getByRole('button', {name: 'Resume tenant actions'}).click();
+  await page.getByRole('button', {name: 'Resume actions', exact: true}).click();
+  await expect(page.getByText('Policy controls active').first()).toBeVisible();
+  await nav(page, 'Audit').click();
+  await expect(page.getByRole('heading', {name: 'Correlated audit trail'})).toBeVisible();
+  await expect(page.getByRole('cell', {name: 'approval.decision'}).first()).toBeVisible();
 });
 
-test('all five domain workflows, bound approval and connector registry',async({page})=>{
+test('five domain workspaces, measurement honesty and integrations', async ({page}) => {
+  await connect(page);
+  await page.getByRole('button', {name: 'Run cross-domain demo'}).first().click();
+  await expect(page.getByRole('button', {name: 'Open Sales workspace'})).toBeVisible();
+  for (const name of ['Marketing', 'Advertising', 'Sales', 'Commerce', 'Service']) {
+    await nav(page, name).click();
+    await expect(page.getByRole('heading', {name: `${name} workspace`})).toBeVisible();
+    await expect(page.getByRole('heading', {name: `${name} opportunities and decisions`})).toBeVisible();
+  }
+  await nav(page, 'Sales').click();
+  await expect(page.getByText('Priority A lead (score 80+) · Route to strategic account team', {exact: false}).first()).toBeVisible();
+  await expect(page.getByText('Lead score is below the qualification threshold', {exact: false}).first()).toBeVisible();
+  await nav(page, 'Advertising').click();
+  await page.getByRole('button', {name: 'Draft allocation'}).click();
+  await expect(page.getByText('Execution supported: no.', {exact: false})).toBeVisible();
+  await accessible(page);
+  await nav(page, 'Measurement').click();
+  await expect(page.getByText('Attributed revenue is not incremental revenue.', {exact: false})).toBeVisible();
+  await expect(page.getByText('Not randomized').first()).toBeVisible();
+  await accessible(page);
+  await nav(page, 'Integrations').click();
+  for (const provider of ['Salesforce', 'Adobe Experience Platform', 'Shopify'])
+    await expect(page.getByRole('heading', {name: provider, exact: true})).toBeVisible();
+  await expect(page.getByText('Opportunity stage, forecast or pipeline mutation')).toBeVisible();
+  await nav(page, 'Recovery v1').click();
+  await page.getByRole('button', {name: 'Run v1 recovery demo'}).click();
+  await expect(page.getByRole('cell', {name: 'cart-demo-001'})).toBeVisible();
+  await expect(page.getByRole('cell', {name: 'open critical case'})).toBeVisible();
+});
+
+test('mobile layout and invalid authentication', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
   await page.goto('/');
+  await page.getByLabel('Local access token').fill('invalid');
+  await page.getByRole('button', {name: 'Connect workspace'}).click();
+  await expect(page.getByRole('alert').filter({hasText: 'invalid token'})).toBeVisible();
   await page.getByLabel('Local access token').fill(token());
-  await page.getByRole('button',{name:'Connect workspace'}).click();
-  await expect(page.getByText('Policy controls active')).toBeVisible();
-  await page.getByRole('button',{name:'Enterprise workflows',exact:true}).click();
-  await page.getByRole('button',{name:'Run all domains',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Inspect cust-enterprise-002'})).toBeVisible();
-  await page.getByLabel('Workflow status',{exact:true}).selectOption('APPROVAL_PENDING');
-  await expect(page.getByRole('button',{name:'Inspect cust-enterprise-001'})).toHaveCount(0);
-  await page.getByRole('button',{name:'Inspect cust-enterprise-002'}).click();
-  const detail=page.getByRole('region',{name:'Enterprise workflow details'});
-  await expect(detail.getByRole('button',{name:'Approve bound plan & recheck'})).toBeVisible();
-  await detail.getByRole('button',{name:'Approve bound plan & recheck'}).click();
-  await expect(detail.getByText('accepted',{exact:true})).toBeVisible();
-  await expect(detail.locator('.proposal')).toHaveCount(5);
-  const accessibility=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa']).analyze();
-  expect(accessibility.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)}))).toEqual([]);
-  await page.screenshot({path:'test-results/enterprise.png',fullPage:true});
-  await page.getByRole('button',{name:'Connectors',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Salesforce',exact:true})).toBeVisible();
-  await expect(page.getByRole('heading',{name:'Adobe Experience Platform',exact:true})).toBeVisible();
-  await expect(page.getByRole('heading',{name:'Shopify',exact:true})).toBeVisible();
+  await page.getByRole('button', {name: 'Connect workspace'}).click();
+  await page.getByRole('button', {name: 'Run cross-domain demo'}).first().click();
+  await expect(page.getByRole('button', {name: 'Open Service workspace'})).toBeVisible();
+  await page.getByRole('button', {name: /Inspect cust-enterprise-004 Abandoned cart/}).click();
+  await expect(page.getByRole('region', {name: 'Workflow details'})).toBeVisible();
+  await page.screenshot({path: 'test-results/mobile.png', fullPage: true});
+  const overflowing = await page.evaluate(() => Array.from(document.querySelectorAll('body *'))
+    .filter(e => e.getBoundingClientRect().right > innerWidth + 1)
+    .map(e => `${e.tagName}.${(e as HTMLElement).className}`).slice(0, 10));
+  expect(overflowing).toEqual([]);
 });

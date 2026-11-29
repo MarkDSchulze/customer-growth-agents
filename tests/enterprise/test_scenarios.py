@@ -87,6 +87,8 @@ def test_out_of_order_resolution_before_source_confirms_recovery(enterprise):
     service = next(a for a in w["actions"] if a["domain"] == "Service")
     assert marketing["state"] == "SUPPRESSED" and marketing["reasonCode"] == "OPEN_CRITICAL_CASE"
     assert service["state"] == "ACCEPTED"
+    explained = next(a for a in w["explanation"]["actions"] if a["domain"] == "Marketing")
+    assert explained["rationale"] == [] and explained["decision"] == "suppressed"
 
 
 def test_late_signal_outside_window_expires_without_action(enterprise):
