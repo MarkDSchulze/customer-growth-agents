@@ -3,6 +3,7 @@ import {Download, ShieldCheck} from 'lucide-react';
 import type {Workspace} from '../lib/api';
 import {label, percent} from '../lib/format';
 import {Badge, Empty, Panel, StateBadge} from './ui';
+import {nameOf} from '../lib/people';
 
 export function Governance({data, open, toggleKill, exportAudit, busy}: {
   data: Workspace; open: (id: string) => void; toggleKill: () => Promise<void>; exportAudit: () => void; busy: boolean;
@@ -34,8 +35,8 @@ export function Governance({data, open, toggleKill, exportAudit, busy}: {
     </div>
     <Panel title="Human approvals" subtitle="Approvals bind to the exact plan hash; requesters cannot approve their own plans">
       {pending.length ? <ul className="decision-list">{pending.map(w => <li key={w.workflowId}>
-        <div><strong>{w.explanation.title}</strong> · {w.customerRef}</div><p>{w.explanation.actions.map(a => a.action).join('; ')}</p>
-        <div className="row-end"><StateBadge state={w.state}/><button className="button subtle" onClick={() => open(w.workflowId)} aria-label={`Review ${w.customerRef}`}>Review</button></div>
+        <div><strong>{w.explanation.title}</strong> · {nameOf(data, w.customerRef)}</div><p>{w.explanation.actions.map(a => a.action).join('; ')}</p>
+        <div className="row-end"><StateBadge state={w.state}/><button className="button subtle" onClick={() => open(w.workflowId)} aria-label={`Review ${nameOf(data, w.customerRef)}`}>Review</button></div>
       </li>)}</ul> : <Empty>No approvals waiting.</Empty>}
     </Panel>
     <div className="two-col">

@@ -354,7 +354,9 @@ def test_demo_policy_cohort_reset_and_deterministic_reseed(tmp_path):
     assert cart["cohorts"]["control"]["n"] > 0 and cart["evidenceLevel"] == "insufficient_sample"
     with pytest.raises(DomainError, match="RESET_ONLY_FOR_SYNTHETIC_DEMO_TENANT"):
         other = EnterpriseService(db, vendor)
-        other.provision(TenantConfig(tenantId="tenant-real", region="us-east-1"))
+        other.provision(
+            TenantConfig(tenantId="tenant-real", region="us-east-1", brand="acme-retail")
+        )
         reset(db, vendor, "tenant-real", "us-east-1", "test")
     counts = reset(db, vendor, "tenant-demo", "us-east-1", "test")
     assert counts["enterprise_workflow"] == len(first) + 60 and epoch(core, "tenant-demo") == 1

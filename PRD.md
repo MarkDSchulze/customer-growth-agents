@@ -129,3 +129,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), [DATA_MODEL.md](DATA_MODEL.md), [IMPLEME
 ## Implementation note (v0.3.0, 2026-11-29)
 
 This PRD remains the design intent. The implemented scope is recorded in [delivery/IMPLEMENTATION_STATUS.md](delivery/IMPLEMENTATION_STATUS.md): all five domains execute governed tools in the synthetic environment, decisions carry business explanations, outcomes are captured and measured with explicit evidence levels, and the console provides overview, domain, workflow, customer, governance, measurement, integration and audit views. Targets in this document are not certified measurements.
+
+
+## Implementation note (v0.5.0, 2026-11-30)
+
+A deterministic synthetic demonstration environment (Summit & Pine) now exercises every persona-facing capability end to end: all five domains, all six lifecycle stages, approvals, suppression, receipts, audit and measurement, with one-command reset. See [delivery/DEMO.md](delivery/DEMO.md). Production targets remain unvalidated.

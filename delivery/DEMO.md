@@ -1,41 +1,88 @@
-# Local demo guide
+# Demonstration guide: Summit & Pine
 
-Everything in the demo is synthetic. The demo plays the role of the systems of record (it writes synthetic customer context and synthetic outcomes) and sends canonical signals. Every state you see is produced by the real ingest → domain assessment → policy → approval → execution path. Actions go only to the simulation adapter.
+Growth OS ships with a deterministic synthetic enterprise, **Summit & Pine**, a fictional outdoor retailer with a direct-to-consumer store and a corporate outfitting (B2B) line. Every person, company, product, campaign, case and outcome is synthetic. The demo seed plays the role of the systems of record (CRM, CDP, commerce, order system, service desk, ad platforms). Every state you see is produced by the real pipeline: ingest → domain assessment → deterministic policy → approval → execution through the simulation adapter → audit → outcome measurement. No external credentials are needed and nothing leaves the simulation adapter.
 
-## Start
+## Launch
+
+Recommended for recording: the full durable stack (PostgreSQL, Kafka, Temporal, workers, sandbox, console).
 
 ```bash
 make setup
-make dev        # full durable stack (Docker); or `make local` + `npm run dev --prefix apps/growth-console`
-make token
 ```
 
-Open http://localhost:3000, paste the token, and select **Run cross-domain demo** on Overview. Re-running is safe: stable aggregate and outcome IDs mean the second run is absorbed as duplicates (see "duplicates absorbed").
+```bash
+make dev
+```
 
-## The nine stories
+```bash
+make demo-reset
+```
 
-| Story | Customer | Signals | What to look for |
-|---|---|---|---|
-| A. Service-aware cart recovery | cust-enterprise-000 | cart_abandoned, then a synthetic order | Marketing recovery journey and Commerce recommendation execute; order closes the observation and appears in Measurement as attributed revenue |
-| B. Lead to sales conversion | cust-enterprise-001 | lead_submitted (strategic), then lead conversion | Sales task routed to the strategic account team (Priority A) plus nurture journey |
-| C. Audience opportunity | cust-enterprise-002 | audience_requested | Waits for human approval; no spend authority. Approve it in Governance or Workflows |
-| D. Product interest to purchase | cust-enterprise-003 | product_interest (strategic) | Commerce recommendation and Sales task |
-| E. Service recovery to retention | cust-enterprise-004 | service_risk (critical) → cart_abandoned → case_resolved, then renewal | Recovery task; the cart promotion for the same customer is suppressed by the open critical case; after the service system confirms resolution, the retention journey executes |
-| F. Opted-out customer | cust-enterprise-005 | cart_abandoned | Marketing suppressed (no email consent); Commerce recommendation still eligible |
-| G. Completed order | cust-enterprise-006 | order first, then cart_abandoned | Recovery suppressed: the customer already ordered |
-| H. Out-of-stock interest | cust-enterprise-007 | product_interest | Commerce: no eligible product; Sales: lead unqualified |
-| I. Unqualified lead | cust-enterprise-008 | lead_submitted | Seller time protected; Marketing nurtures |
+Open http://localhost:3000, run `make token` and paste the token. In environments with only the Docker binaries installed, run `make docker-start` first. Behind an inspecting HTTPS proxy, build with `BUILD_CA_BUNDLE=/path/to/ca.pem make dev-proxy`.
 
-## Suggested walkthrough
+Lightweight alternative (SQLite, inline execution): `make local` in one terminal and `npm run dev --prefix apps/growth-console` in another, then `uv run python scripts/demo_reset.py --target local` (auto-detection picks the Docker database whenever it is running).
 
-1. **Overview**: metrics, domain cards and recent decisions with plain-language headlines.
-2. **Inspect** "Abandoned cart · cust-enterprise-004": the headline explains the suppression; Service's assessment shows "Critical service case open"; each domain lists its findings.
-3. **Customer journey** (from the detail panel): the whole story E timeline including the retention outcome.
-4. **Governance**: approve story C (the approver must differ from the requester), pause and resume the tenant kill switch.
-5. **Measurement**: evidence labels. The demo tenant has no holdout, so every experiment is "not randomized" and no incremental figure is shown. That is intentional.
-6. **Sales / Advertising workspaces**: lead routing evidence; descriptive budget draft with no execution path.
-7. **Audit**: hash-chained records including the approval decision.
+## Reset before every take
 
-## Fault drills (API)
+`make demo-reset` (about 20 seconds on the durable stack):
 
-Verified with the inline developer runner (`make local`), where regional actions use the synthetic adapter directly. Use the v1 vendor-fault endpoint (`PUT /v1/simulation/vendor-fault` with `unavailable`, `timeout_after_accept` or `unknown_status`) then send a new `service_risk` signal for `cust-enterprise-004` (a new `aggregateId`) and open that workflow: it reaches "Needs operator review" with an explanation, and **Reconcile and replay** completes it without a duplicate receipt.
+1. deletes only the synthetic demo tenant's workflows, actions, receipts, assignments, outcomes, fixtures and simulated vendor receipts (database-owner credentials from your private `.env`);
+2. keeps the hash-chained audit log, which is immutable by design, and appends a `simulation.reset` record;
+3. reseeds the 14 named stories and a 240-customer cart-recovery experiment cohort through the API.
+
+Customer references, names, products, cases, campaigns, decisions and the cohort are identical after every reset. The reset epoch only changes internal workflow IDs, so Temporal starts fresh workflows. Options: `--population 0` (stories only), `--reset-only`.
+
+The **Run cross-domain demo** button on Overview seeds the same data without deleting anything; it is idempotent.
+
+## The named stories
+
+| Customer | Story | Decision you will see |
+|---|---|---|
+| Maya Chen | Service-aware abandoned-cart recovery (flagship) | Recovery journey + product recommendation execute; order placed |
+| Daniel Okafor | Service recovery before promotion, then retention | Critical case → recovery task; cart promotion **suppressed**; resolution → retention journey; renewal |
+| Priya Raman | Opted-out customer | Email journey suppressed, on-site recommendation allowed |
+| Lucas Martin | Completed purchase | Recovery suppressed: already ordered |
+| Sofia Rossi | Out-of-stock interest | No recommendation; low-fit lead protected from seller time |
+| Elena Garcia (Granite Peak Engineering) | High-quality B2B lead | Priority A, routed to strategic account team + nurture; CRM conversion |
+| Tom Becker (Bluefin Studio) | Unqualified lead | Nurture only, no seller task |
+| Aisha Khan (Northline Logistics) | Product interest, strategic account | Tent recommended + seller task; order placed |
+| Noah Williams / Chloe Dubois / Ben Carter | Audience build "Spring Prospecting" | 1 eligible (needs approval), 1 no ad consent, 1 open critical case |
+| Grace Liu | Fulfillment delayed | Proactive service task; onboarding promotion waits |
+| Omar Haddad | Fulfillment on time | Onboarding journey |
+| Hannah Schmidt | Retention risk after a resolved issue | Retention risk flagged; retention journey |
+
+## Suggested recording sequence
+
+1. **Enterprise overview**: the proposition, *How Growth OS decides* (rules, AI reasoning, orchestration, people, all counted from the data), domain cards, lifecycle coverage, outcomes, scenario library.
+2. **Marketing**: segments with consent and engagement, executed journeys by template, suppressions (consent, critical case, delayed fulfillment).
+3. **Advertising**: Spring Prospecting audience eligibility (1 of 3); *Load reporting* → ROAS by campaign with the broad retargeting campaign flagged below target; *Draft allocation* (descriptive, no spend authority).
+4. **Sales**: lead and account board: scores, Priority A/B/C, routing, seller tasks, conversion.
+5. **Commerce**: catalog eligibility (the out-of-stock jacket is never recommended), cart recovery funnel for the cohort, named carts.
+6. **Service**: case queue: Daniel's critical case, promotions suppressed, recovery and retention.
+7. **Cross-domain orchestration**: Scenario library → Daniel Okafor → *Journey*; then *Inspect* the abandoned cart: the decision flow stops at *Policy gateway: Suppressed: open critical case*, and all five agent assessments are visible. Compare with Maya Chen's cart, which runs to *Outcome: order placed*.
+8. **Governance and approval**: Governance → *Review* Noah Williams → *Approve bound plan and recheck*; optionally pause and resume the tenant kill switch.
+9. **Receipts and audit**: in the approved workflow, *Check delivery evidence* (honestly labelled simulated) and *Operator trace*; then Audit.
+10. **Measurement**: cart recovery treatment versus control with a 95% interval, labelled *Insufficient sample* (control under 100 customers, 72-hour windows still open); attributed revenue is never presented as incremental.
+
+Integrations (optional): the connector catalog by category, with maturity levels and prohibited operations.
+
+## Disclosures for a public demonstration
+
+- All data is synthetic, and Summit & Pine is fictional. Outcomes are generated by a seeded synthetic model, including a synthetic uplift in the cohort, so they are **not** evidence of real business impact.
+- Actions execute only through the synthetic simulation adapter. No message is sent, no audience is activated, no spend, price or CRM pipeline is changed.
+- Agent advice comes from the deterministic baseline unless a model provider is configured. The Overview names the advice source.
+- Vendor connectors (Salesforce, Adobe, Shopify, Journey Optimizer, Google Ads, Meta, LinkedIn, Dynamics 365, Microsoft Foundry) are at most *sandbox integrated*: written to vendor APIs and contract-tested, not validated against real accounts.
+- Measurement in the demo is deliberately not causal (insufficient sample, open windows).
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Console shows "This tenant has no regional workspace yet" | Run `make demo-reset` (or press the button) |
+| `make demo-reset`: "API not reachable" | Start the stack (`make dev` or `make local`); the reset already ran, so rerun to seed |
+| `RESET_ONLY_FOR_SYNTHETIC_DEMO_TENANT` | The tenant is configured with a non-demo brand; reset refuses by design |
+| Approval button missing | Noah Williams was already approved in this take; reset |
+| Workflows stay "planned" on the durable stack | Check `docker compose ps` and `docker compose logs --tail 100 enterprise-worker`; the Temporal UI is at http://localhost:8233 |
+| Docker not running in a cloud container | `make docker-start` |
+| Port 3000/8000 already in use (e.g. running browser tests) | `docker compose stop console api`, then `docker compose start api console` afterwards |
+| Invalid token | Tokens last 2 hours; run `make token` again |

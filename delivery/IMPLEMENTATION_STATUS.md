@@ -1,4 +1,4 @@
-# Implementation status — 2026-11-30 (v0.4.0)
+# Implementation status — 2026-11-30 (v0.5.0 demonstration release candidate)
 
 Growth OS is a runnable, synthetic-data reference implementation of a governed five-domain growth platform. It is not production-certified. This file separates what was executed from what still needs external validation.
 
@@ -17,6 +17,18 @@ Growth OS is a runnable, synthetic-data reference implementation of a governed f
 | Compatibility | v1 cart recovery API, events, experiment report and console view | Original v1 tests unchanged and passing |
 
 Executed commands and results are recorded in [RELEASE_NOTES.md](RELEASE_NOTES.md) and the final handoff.
+
+## Demonstration environment (v0.5.0)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Deterministic synthetic enterprise (Summit & Pine) | Complete | 14 named stories, catalog, accounts, cases, campaigns, 240-customer cohort; `test_demo_policy_cohort_reset_and_deterministic_reseed` |
+| Reset and reseed | Complete | `make demo-reset` verified on SQLite (tests) and on the Docker PostgreSQL/Kafka/Temporal stack (identical decisions, fresh workflow IDs, audit kept) |
+| Lifecycle coverage | All six stages | New `order_fulfilled` signal (fulfillment and onboarding) |
+| Domain workspaces | Distinct panels for all five domains | Browser tests and screenshots from a clean seed |
+| Business model visibility | Overview counts rules, AI assessments, orchestration and people from real data | Browser test |
+| Durable stack | Verified in Docker | `make test-integration` 3 passed; smoke 256 workflows; load 100 workflows |
+| Infrastructure checks | Verified in Docker | `make infrastructure-docker`: Helm lint/template/invariants, Terraform fmt/init/validate |
 
 ## Integrations (v0.4.0)
 
@@ -37,14 +49,13 @@ No connector has been executed against a real vendor account; promotion requires
 - **CG-017 Sales**: qualification, duplicate-task check and routing rationale are implemented; the Salesforce Task upsert exists for sandboxes. Account-team assignment in the CRM (owner routing) is not implemented.
 - **CG-018 Advertising**: approved audience membership via the synthetic adapter or HTTP bridge, plus read-only Google Ads/Meta/LinkedIn reporting. Native audience activation and delivery evidence for audiences are not implemented.
 - **Marketing**: three approved journey templates; campaign planning, journey design and content recommendation are roadmap.
-- **Lifecycle**: no fulfillment/onboarding signal type yet.
 - **Ranking**: candidates are ordered by deterministic score; there is no optimization across competing actions or customer-level contact budgets beyond the frequency cap.
-- **Demo measurement**: the demo tenant uses a zero holdout, so all experiments show "not randomized". Incremental estimation is covered by tests, not by the demo.
+- **Demo measurement**: the demo policy has a 30% holdout and the cart cohort yields real treatment/control data, but it is labelled *insufficient sample* (control under 100, open 72-hour windows). Cohort outcomes come from a seeded synthetic model. Incremental estimation is covered by tests, not by the demo.
 
-## Not verified in this environment
+## Verification environment notes
 
-- Kafka/Temporal durable stack (`make dev`, `make test-integration`, `scripts/smoke_stack.py`, `scripts/load_test.py`): no Docker daemon was available. These passed for v0.2 in CI; v0.3 changes are in the shared service layer used by both runners, but the durable path was not re-executed here. Run CI or the commands in README before release.
-- `make infrastructure` (Terraform/Helm): binaries not installed here; only version strings changed in the chart.
+- The durable stack, integration tests, smoke, load and infrastructure checks were executed in Docker for v0.5.0 (see [RELEASE_NOTES.md](RELEASE_NOTES.md)). Terraform provider download required allowing `registry.terraform.io` and `releases.hashicorp.com` in the build environment's network policy.
+- Load results are synthetic workload measurements, not production capacity or SLO evidence.
 
 ## Requires external validation (unchanged release gates)
 

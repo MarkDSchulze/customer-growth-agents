@@ -77,3 +77,11 @@ Migration 002 adds normalized v2 tables/RLS and leaves v1 data/contracts intact.
 **Reporting.** `GET /v2/advertising/performance` is read-only and audited as `connector.read`. Restatements within attribution windows are normal; compare like-for-like windows and never mix currencies.
 
 **Model runtime.** Foundry failures fall back to deterministic advice (`deterministic-fallback-v3` in agent model versions). A sustained fallback rate indicates quota, auth or region problems; decisions remain governed either way.
+
+## Version 0.5 demonstration operations
+
+**Launch and reset.** `make dev` (or `make docker-start` first in containers without a running daemon), then `make demo-reset`, then `make token`. The reset deletes only the synthetic demo tenant (brand `summit-and-pine` or the synthetic default) using owner credentials from `.env`, keeps the audit chain and appends `simulation.reset`. Any other brand is refused (`RESET_ONLY_FOR_SYNTHETIC_DEMO_TENANT`). See [DEMO.md](DEMO.md) for the recording sequence and troubleshooting.
+
+**Durable stack after reset.** Old Temporal executions for deleted rows fail their activities harmlessly (`NOT_FOUND`) and are visible in the Temporal UI; reseeded workflows use new IDs (epoch suffix). If story workflows stay planned, inspect `docker compose logs enterprise-worker`.
+
+**Proxy builds and tools.** Behind an inspecting proxy use `BUILD_CA_BUNDLE=<ca.pem> make dev-proxy`. `make infrastructure-docker` needs network access to `registry.terraform.io` and `releases.hashicorp.com` for the AWS provider (set `TOOL_CA_BUNDLE` behind a proxy).

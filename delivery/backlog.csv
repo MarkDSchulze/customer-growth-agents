@@ -23,11 +23,11 @@ CG-021,Regional outcome capture and experiment measurement,P0,implemented
 CG-022,Cross-domain synthetic customer stories,P0,implemented
 CG-023,Customer journey and workflow trace views,P0,implemented
 CG-024,Five-domain operator console and design system,P0,implemented
-CG-025,Durable-stack verification of v0.3 (Kafka/Temporal),P0,pending_environment
-CG-026,Fulfillment and onboarding signals,P1,pending
+CG-025,Durable-stack verification (Kafka/Temporal),P0,implemented
+CG-026,Fulfillment and onboarding signals,P1,implemented
 CG-027,Marketing campaign planning and journey design,P1,pending
 CG-028,Ranking across competing cross-domain actions,P2,pending
-CG-029,Holdout-based demo experiment population,P2,pending
+CG-029,Holdout-based demo experiment population,P2,implemented
 CG-030,Connector contract allow-list guard and catalog,P0,implemented
 CG-031,Composable tenant connector templates,P0,implemented
 CG-032,Adobe Journey Optimizer journey execution and delivery evidence,P1,sandbox_integrated
@@ -40,3 +40,8 @@ CG-038,ERP/OMS/PIM read-only bridge contract,P2,mock_implemented
 CG-039,Second commerce provider (commercetools/Adobe Commerce/SFCC),P2,interface_defined
 CG-040,Braze or Salesforce Marketing Cloud journey executor,P2,interface_defined
 CG-041,Sandbox validation evidence per connector,P1,pending_external_accounts
+CG-042,Deterministic demo environment and reset,P0,implemented
+CG-043,Domain-specific workspace panels and business-model overview,P0,implemented
+CG-044,Docker tooling for proxy builds and infrastructure checks,P1,implemented
+CG-045,Seller-assisted context summaries (model-generated text),P2,pending
+CG-046,Mature experiment windows and power analysis for demo measurement,P2,pending

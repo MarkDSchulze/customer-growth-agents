@@ -473,7 +473,7 @@ class CohortMember:
 
 def cohort(size: int = COHORT_SIZE) -> list[CohortMember]:
     """Deterministic cart-abandonment cohort for the recovery experiment."""
-    rng = random.Random(COHORT_SEED)
+    rng = random.Random(COHORT_SEED)  # nosec B311 - seeded synthetic data, not security
     members = []
     eligible = [p.sku for p in CATALOG if p.stock > 0 and p.category != "Corporate"]
     for i in range(size):

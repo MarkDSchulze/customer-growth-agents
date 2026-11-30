@@ -4,13 +4,13 @@
 
 Growth OS is a vendor-neutral intelligence, decisioning and orchestration layer that sits above an enterprise's existing CRM, CDP, marketing, advertising, commerce and service platforms. Five domain agents (**Marketing, Advertising, Sales, Commerce, Service**) assess each customer signal together; deterministic rules decide what is allowed; durable workflows coordinate execution; people approve what matters. Systems of record stay authoritative.
 
-Version 0.4 adds a vendor-neutral connector contract and integrations (Journey Optimizer, Google Ads, Meta, LinkedIn, Microsoft Foundry, Dynamics 365, ERP bridge). Version 0.3 added domain-specific assessments, plain-language decision explanations, outcome capture and honest experiment measurement, nine cross-domain customer stories and a rebuilt operator console. The implementation is runnable and tested with synthetic data; account-specific sandbox acceptance, production load, recovery and business approvals remain release gates. See [implementation status](delivery/IMPLEMENTATION_STATUS.md) and [release notes](delivery/RELEASE_NOTES.md).
+Version 0.5 is a demonstration release candidate: a deterministic synthetic enterprise (Summit & Pine) with fourteen named customer stories and a measured experiment cohort, one-command reset, all six lifecycle stages, distinct functional workspaces for each domain, and Docker-based durable-stack and infrastructure verification. Version 0.4 added a vendor-neutral connector contract and integrations (Journey Optimizer, Google Ads, Meta, LinkedIn, Microsoft Foundry, Dynamics 365, ERP bridge). Version 0.3 added domain-specific assessments, plain-language decision explanations, outcome capture and honest experiment measurement, nine cross-domain customer stories and a rebuilt operator console. The implementation is runnable and tested with synthetic data; account-specific sandbox acceptance, production load, recovery and business approvals remain release gates. See [implementation status](delivery/IMPLEMENTATION_STATUS.md) and [release notes](delivery/RELEASE_NOTES.md).
 
 ![Enterprise overview](docs/enterprise.png)
 
 ## How a decision works
 
-1. A signal arrives (cart abandoned, lead submitted, audience requested, product interest, service risk, case resolved) and is deduplicated.
+1. A signal arrives (cart abandoned, lead submitted, audience requested, product interest, order fulfilled, service risk, case resolved) and is deduplicated.
 2. Identity, purpose and context are resolved from systems of record (synthetic fixtures locally).
 3. Service and Commerce assess constraints first; Sales, Marketing and Advertising propose within them.
 4. Each candidate gets deterministic eligibility, reason codes and positive rationale; optional model advice is bounded and never authorizes anything.
@@ -23,16 +23,17 @@ Version 0.4 adds a vendor-neutral connector contract and integrations (Journey O
 Requires Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 24, Docker Engine and Compose v2. Allow at least 12 GB free disk; Docker vfs can require more.
 
 ```bash
-make setup     # frozen dependencies and private local configuration
-make dev       # PostgreSQL, Kafka, Temporal, API, regional worker, sandbox and console
-make token     # short-lived development admin token
+make setup        # frozen dependencies and private local configuration
+make dev          # PostgreSQL, Kafka, Temporal, API, workers, sandbox and console
+make demo-reset   # reset the synthetic demo tenant and seed the Summit & Pine scenarios
+make token        # short-lived development admin token
 ```
 
-Open **http://localhost:3000**, enter the token and select **Run cross-domain demo** on Overview. Nine synthetic stories cover all five domains, service suppression, opt-out, completed orders, out-of-stock items, unqualified leads and service recovery to retention; see the [demo guide](delivery/DEMO.md). The original v1 cart recovery demo is under **Recovery v1**. API docs: http://localhost:8000/docs. Temporal UI: http://localhost:8233.
+Open **http://localhost:3000** and enter the token. The [demonstration guide](delivery/DEMO.md) lists the fourteen stories, a ten-step recording sequence, required disclosures and troubleshooting. `make demo-reset` returns the tenant to an identical known state in about 20 seconds; the **Run cross-domain demo** button seeds the same data idempotently. API docs: http://localhost:8000/docs. Temporal UI: http://localhost:8233. The original v1 cart recovery demo is under **Recovery v1**.
 
-Local demos explicitly enable simulated execution for their tenant. They never contact Salesforce, Adobe or Shopify. Tokens stay in browser memory. `make down` preserves volumes. A smaller developer runner uses SQLite: `make setup`, `make local`, and `npm run dev --prefix apps/growth-console` in another terminal. Use Compose for durable execution.
+Demos enable simulated execution for the synthetic tenant only and never contact a vendor. Tokens stay in browser memory. `make down` preserves volumes. A lighter developer runner uses SQLite: `make local`, then `npm run dev --prefix apps/growth-console` in another terminal, then `make demo-reset`.
 
-For inspecting HTTPS proxies, use the trusted public CA build secret in [deployment/compose.proxy-build.yaml](deployment/compose.proxy-build.yaml).
+Docker helpers: `make docker-start` starts a daemon where only the binaries are installed (for example a cloud container); `BUILD_CA_BUNDLE=/path/ca.pem make dev-proxy` builds every image behind an inspecting HTTPS proxy; `make infrastructure-docker` runs the Terraform and Helm checks with pinned official images when the CLIs are not installed.
 
 ## Domain workflows
 
@@ -43,6 +44,7 @@ For inspecting HTTPS proxies, use the trusted public CA build secret in [deploym
 | Audience requested | Approved Advertising audience membership; human approval required by default |
 | Product interest | Eligible Commerce recommendation and qualified Sales task |
 | Service risk | Internal Service recovery task; severe cases suppress promotion |
+| Order fulfilled | Approved onboarding journey; a delayed fulfillment instead creates a proactive Service task and holds promotion |
 | Case resolved | Service follow-up and approved retention journey |
 
 Service and Commerce assess constraints before the other planners. Each agent records deterministic findings (for example "Critical service case open", "Priority A lead", "No eligible product"), and every workflow carries a business explanation: the opportunity, participating domains, recommendation, why it was eligible or suppressed, whether approval was needed, the receipt and the next step. Optional model advice receives bounded boolean/numeric facts and produces schema-validated recommendations; deterministic policy controls every tool. No model grants eligibility, modifies budgets, sets prices, invents discounts or sends free-form messages. Advertising budget drafts are descriptive and have no execution endpoint.
@@ -93,8 +95,8 @@ make test-integration
 # Complete synthetic stack:
 uv run python scripts/smoke_stack.py
 uv run python scripts/load_test.py --requests 100 --concurrency 8
-# Deployment templates, requires Terraform 1.13.4 and Helm 3.19:
-make infrastructure
+# Deployment templates: Terraform 1.13.4 and Helm 3.19, or their pinned images via Docker:
+make infrastructure        # or: make infrastructure-docker
 # Browser, requires Chromium:
 npm run build --prefix apps/growth-console
 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm test --prefix apps/growth-console -- --trace off

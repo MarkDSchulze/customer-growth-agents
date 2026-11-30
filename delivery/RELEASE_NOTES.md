@@ -1,5 +1,35 @@
 # Release notes
 
+## 0.5.0 — 2026-11-30 (demonstration release candidate; minor, additive)
+
+### Added
+- **Summit & Pine** deterministic synthetic enterprise: product catalog with stock and margin, B2B accounts and leads, service cases, campaigns, 14 named customer stories (positive and negative decisions across all five domains and all six lifecycle stages) and a 240-customer cart-recovery cohort under a 30% holdout.
+- **`make demo-reset`** (`scripts/demo_reset.py`): resets only the synthetic demo tenant with owner credentials, keeps the immutable audit chain, appends `simulation.reset`, reseeds through the API. Identical scenarios every time; a reset epoch gives durable workflows fresh IDs.
+- **`order_fulfilled` signal** and `onboarding-v1` journey: onboarding when delivered on time; proactive Service recovery with promotion held when the order system reports a delay. Retention-risk and fulfillment findings.
+- **Console**: *How Growth OS decides* (rules, AI reasoning, orchestration, people, counted from data) with a capacity statement; lifecycle and outcome charts; scenario library; distinct domain panels (Marketing segments and journeys; Advertising audience eligibility and ROAS with efficiency flags; Sales lead and account board with per-lead outcomes; Commerce catalog eligibility and recovery funnel; Service case queue); seven-step decision flow in workflow details; customer names from the synthetic source directory.
+- `GET /v2/simulation/directory` (development only); `population` on `POST /v2/simulation/demo`; channel-grouped evidence on `GET /v2/advertising/performance`.
+- **Docker tooling**: pinned uv installed from PyPI in the API image (no ghcr.io dependency), `make dev-proxy` with `deployment/compose.proxy-build.yaml`, `make docker-start`, `make infrastructure-docker` with pinned Terraform 1.13.4 and Helm 3.19.0 images.
+
+### Fixed
+- Smoke test now pages through all workflows.
+- Decision-flow outcomes are restricted to the outcome kinds the workflow's purpose measures.
+- Budget drafts from reporting use per-channel evidence and clicks as observations.
+- Domain limitation wording ("not supported" lists only unsupported operations).
+
+### Verification (2026-11-30, Docker in this environment)
+| Command | Result |
+|---|---|
+| `make lint` | Pass |
+| `make test` | 129 passed (3 integration deselected) |
+| `make test-e2e` | 38 passed |
+| `make security` | Pass; no known vulnerabilities |
+| Playwright (4 tests, axe WCAG 2.2 AA on 8 views, 390px mobile) | 4 passed |
+| `make test-integration` (PostgreSQL, Kafka, Temporal) | 3 passed |
+| `make dev-proxy` + `make demo-reset` + `scripts/smoke_stack.py` | Pass: 256 workflows, all five domains, approvals, consent, audit chain |
+| `scripts/load_test.py --requests 100 --concurrency 8` | Pass: 100 terminal (66 executed, 34 withheld by the 30% holdout); p50 0.88 s, p95 1.35 s (synthetic, not an SLO) |
+| `make infrastructure-docker` | Pass: Helm lint/template/invariants; Terraform fmt, init, validate |
+
+
 ## 0.4.0 — 2026-11-30 (recommended version: minor, additive)
 
 Integrations release. All changes are additive: existing tenant templates, identity bindings, APIs and events remain valid. Identity binding provider identifiers became individually optional (a relaxation), and `CustomerContext` gained two informational fields.

@@ -37,6 +37,8 @@ from growth.enterprise.service import EnterpriseService
 from growth.enterprise.storage import unit
 
 DEMO_SOURCE = "console-enterprise-demo"
+# TenantConfig's default brand, used by earlier synthetic demo provisioning.
+SYNTHETIC_DEFAULT_BRAND = "demo-brand"
 # Synthetic uplift used only to generate cohort outcomes; reported as synthetic, never as fact.
 SYNTHETIC_TREATMENT_UPLIFT = 0.07
 
@@ -210,7 +212,7 @@ def seed(
             a["domain"] == "Marketing" and a["state"] == "ACCEPTED" for a in view["actions"]
         )
         # Synthetic outcome model, seeded per member so results never depend on ordering.
-        rng = random.Random(f"{COHORT_SEED}-{index}")
+        rng = random.Random(f"{COHORT_SEED}-{index}")  # nosec B311 - synthetic outcomes
         probability = member.propensity + (SYNTHETIC_TREATMENT_UPLIFT if treated else 0)
         if rng.random() < probability:
             sku = member.cart[0]
@@ -251,7 +253,7 @@ def reset(db: Any, vendor_db: Any, tenant: str, region: str, actor: str) -> dict
         if org is not None:
             existing = TenantConfig.model_validate(org.config)
             # Only the synthetic demonstration tenant can be reset.
-            if existing.brand != BRAND:
+            if existing.brand not in (BRAND, SYNTHETIC_DEFAULT_BRAND):
                 raise DomainError("RESET_ONLY_FOR_SYNTHETIC_DEMO_TENANT", 403)
             if existing.region != region:
                 raise DomainError("REGION_DENIED", 403)

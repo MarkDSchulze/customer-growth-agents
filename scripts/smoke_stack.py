@@ -49,9 +49,16 @@ with httpx.Client(
         raise SystemExit("Full stack API did not become ready")
     client.post("/v2/simulation/demo").raise_for_status()
     for _ in range(240):
-        page = client.get("/v2/workflows?limit=200")
-        page.raise_for_status()
-        workflows = page.json()["items"]
+        workflows, cursor = [], ""
+        while True:  # Page through every workflow; the demo seeds more than one page.
+            page = client.get(
+                "/v2/workflows", params={"limit": 200, **({"cursor": cursor} if cursor else {})}
+            )
+            page.raise_for_status()
+            workflows.extend(page.json()["items"])
+            cursor = page.json()["nextCursor"]
+            if not cursor:
+                break
         waiting = [w for w in workflows if w["state"] == "APPROVAL_PENDING"]
         for w in waiting:
             client.post(

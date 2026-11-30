@@ -25,6 +25,8 @@ from dotenv import dotenv_values
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "src"))
 
+from sqlalchemy.exc import OperationalError  # noqa: E402
+
 from growth.config import Settings  # noqa: E402
 from growth.db import engine  # noqa: E402
 from growth.enterprise.demo import reset  # noqa: E402
@@ -34,6 +36,12 @@ parser.add_argument("--tenant", default="tenant-demo")
 parser.add_argument("--population", type=int, default=240)
 parser.add_argument("--api", default=os.environ.get("GROWTH_DEMO_API", "http://127.0.0.1:8000"))
 parser.add_argument("--reset-only", action="store_true")
+parser.add_argument(
+    "--target",
+    choices=["auto", "compose", "local"],
+    default="auto",
+    help="compose: Docker PostgreSQL; local: GROWTH_DATABASE_URL (SQLite runner); auto: detect",
+)
 args = parser.parse_args()
 
 local = {k: v for k, v in dotenv_values(root / ".env").items() if v is not None}
@@ -49,7 +57,7 @@ def compose_postgres() -> bool:
         return probe.connect_ex(("127.0.0.1", 5432)) == 0
 
 
-if compose_postgres():
+if args.target == "compose" or (args.target == "auto" and compose_postgres()):
     owner = local["GROWTH_DB_PASSWORD"]
     database = f"postgresql+psycopg://growth_owner:{owner}@127.0.0.1:5432/growth"
     vendor = f"postgresql+psycopg://growth_owner:{owner}@127.0.0.1:5432/vendor"
@@ -59,7 +67,12 @@ else:
     vendor = config.vendor_database_url
     target = database.split("://", 1)[0]
 
-counts = reset(engine(database), engine(vendor), args.tenant, config.region, "demo-reset-cli")
+try:
+    counts = reset(engine(database), engine(vendor), args.tenant, config.region, "demo-reset-cli")
+except OperationalError:
+    raise SystemExit(
+        f"Database at {target} is not initialized. Start the stack first (make dev or make local)."
+    ) from None
 print(f"Reset {args.tenant} on {target}: " + ", ".join(f"{k}={v}" for k, v in counts.items() if v))
 if args.reset_only:
     sys.exit(0)
