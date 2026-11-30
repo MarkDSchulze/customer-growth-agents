@@ -1,4 +1,4 @@
-# Implementation status — 2026-11-29 (v0.3.0)
+# Implementation status — 2026-11-30 (v0.4.0)
 
 Growth OS is a runnable, synthetic-data reference implementation of a governed five-domain growth platform. It is not production-certified. This file separates what was executed from what still needs external validation.
 
@@ -18,10 +18,24 @@ Growth OS is a runnable, synthetic-data reference implementation of a governed f
 
 Executed commands and results are recorded in [RELEASE_NOTES.md](RELEASE_NOTES.md) and the final handoff.
 
+## Integrations (v0.4.0)
+
+| Connector | Maturity | Evidence in this repository |
+|---|---|---|
+| Salesforce, Adobe Experience Platform, Shopify | Sandbox integrated | Contract tests; end-to-end governed workflow with mock transports |
+| Adobe Journey Optimizer | Sandbox integrated | Trigger, reconciliation, delivery evidence, consent and outage tests |
+| Google Ads, Meta, LinkedIn reporting | Sandbox integrated | Normalization and prohibited-mutation tests |
+| Microsoft Foundry | Sandbox integrated | Structured output, retry, Entra, fallback and region-binding tests |
+| Microsoft Dynamics 365 | Sandbox integrated | Context, consent, sandbox upsert and pipeline-unreachable tests |
+| Operational context bridge | Mock implemented | Overlay fail-closed tests |
+| Braze, SFMC, Customer Insights, RT-CDP activation, commercetools, Adobe Commerce, SFCC, SAP, Oracle | Interface defined | Descriptor only |
+
+No connector has been executed against a real vendor account; promotion requires retained evidence (see [CONNECTORS.md](CONNECTORS.md)).
+
 ## Incomplete or partial
 
 - **CG-017 Sales**: qualification, duplicate-task check and routing rationale are implemented; the Salesforce Task upsert exists for sandboxes. Account-team assignment in the CRM (owner routing) is not implemented.
-- **CG-018 Advertising**: approved audience membership via the synthetic adapter or HTTP bridge; native platform activation, delivery evidence and regional scaling are not implemented.
+- **CG-018 Advertising**: approved audience membership via the synthetic adapter or HTTP bridge, plus read-only Google Ads/Meta/LinkedIn reporting. Native audience activation and delivery evidence for audiences are not implemented.
 - **Marketing**: three approved journey templates; campaign planning, journey design and content recommendation are roadmap.
 - **Lifecycle**: no fulfillment/onboarding signal type yet.
 - **Ranking**: candidates are ordered by deterministic score; there is no optimization across competing actions or customer-level contact budgets beyond the frequency cap.

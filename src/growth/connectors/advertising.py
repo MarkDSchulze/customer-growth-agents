@@ -235,8 +235,10 @@ class GoogleAdsReporting:
                 ]
             )
         )
+        # GAQL (not SQL) built only from fixed templates and validated ``date`` values; the
+        # operation guard additionally pins the body to a SELECT on reporting resources.
         query = (
-            f"SELECT {fields}, {GAQL_METRICS} FROM {resource} WHERE segments.date "
+            f"SELECT {fields}, {GAQL_METRICS} FROM {resource} WHERE segments.date "  # nosec B608
             f"BETWEEN '{request.since.isoformat()}' AND '{request.until.isoformat()}'"
         )
         try:

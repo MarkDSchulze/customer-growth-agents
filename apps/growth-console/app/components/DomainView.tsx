@@ -1,38 +1,103 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import type {Api, Workspace} from '../lib/api';
+import type {AdPerformance} from '../lib/types';
 import type {DomainInfo} from '../lib/domains';
 import {label, money, percent} from '../lib/format';
 import {Badge, Empty, Metric, Panel, StateBadge} from './ui';
 
+const PROVIDER_LABEL: Record<string, string> = {google_ads: 'Google Ads', meta: 'Meta', linkedin: 'LinkedIn',
+  synthetic: 'Synthetic reporting'};
+
+function MediaPerformance({api, onEvidence}: {api: Api; onEvidence: (p: AdPerformance) => void}) {
+  const [providers, setProviders] = useState<string[]>([]);
+  const [provider, setProvider] = useState('');
+  const [report, setReport] = useState<AdPerformance | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    api<{reportingProviders: string[]}>('v2/connectors').then(v => {
+      if (!live) return;
+      setProviders(v.reportingProviders); setProvider(p => p || v.reportingProviders[0] || '');
+    }).catch(() => { if (live) setProviders([]); });
+    return () => { live = false; };
+  }, [api]);
+  async function load() {
+    const day = (offset: number) => new Date(Date.now() - offset * 86400000).toISOString().slice(0, 10);
+    try {
+      const value = await api<AdPerformance>(`v2/advertising/performance?provider=${provider}&level=campaign&since=${day(14)}&until=${day(1)}`);
+      setReport(value); onEvidence(value); setError('');
+    } catch (e) { setError(e instanceof Error ? label(e.message) : 'report failed'); }
+  }
+  const byEntity = new Map<string, {name: string; currency: string; spend: number; clicks: number; impressions: number; conversions: number; value: number}>();
+  for (const r of report?.rows ?? []) {
+    const k = `${r.entityRef}|${r.currency}`;
+    const e = byEntity.get(k) ?? {name: r.entityName ?? r.entityRef, currency: r.currency, spend: 0, clicks: 0, impressions: 0, conversions: 0, value: 0};
+    e.spend += Number(r.spend); e.clicks += r.clicks; e.impressions += r.impressions;
+    e.conversions += Number(r.conversions); e.value += Number(r.conversionValue ?? 0);
+    byEntity.set(k, e);
+  }
+  return <Panel title="Media performance (read-only)" subtitle="Normalized provider reporting, last 14 days. No mutation endpoint exists."
+    actions={<>
+      {providers.length > 0 && <><label htmlFor="report-provider" className="sr-only">Reporting provider</label>
+        <select id="report-provider" value={provider} onChange={e => setProvider(e.target.value)}>
+          {providers.map(p => <option key={p} value={p}>{PROVIDER_LABEL[p] ?? p}</option>)}</select></>}
+      <button className="button subtle" disabled={!provider} onClick={load}>Load reporting</button></>}>
+    {error && <p className="inline-error" role="alert">{error}</p>}
+    {!providers.length && <Empty>No reporting provider is configured for this tenant.</Empty>}
+    {report ? <>
+      {report.dataClassification === 'synthetic' && <p className="notice">Synthetic reporting for development. Not real media performance.</p>}
+      <table className="responsive"><thead><tr><th scope="col">Campaign</th><th scope="col">Spend</th><th scope="col">Clicks</th>
+        <th scope="col">CTR</th><th scope="col">Conversions</th><th scope="col">Cost / conversion</th><th scope="col">Conversion value</th></tr></thead>
+        <tbody>{[...byEntity.values()].map(e => <tr key={e.name + e.currency}>
+          <td data-label="Campaign">{e.name}</td>
+          <td data-label="Spend">{money({[e.currency]: e.spend})}</td>
+          <td data-label="Clicks">{e.clicks}</td>
+          <td data-label="CTR">{percent(e.impressions ? e.clicks / e.impressions : null, 2)}</td>
+          <td data-label="Conversions">{e.conversions.toFixed(1)}</td>
+          <td data-label="Cost / conversion">{e.conversions ? money({[e.currency]: e.spend / e.conversions}) : '—'}</td>
+          <td data-label="Conversion value">{money({[e.currency]: e.value})}</td></tr>)}</tbody></table>
+      <p className="footnote">{report.rowCount} daily rows · attribution: {Object.entries(report.rows[0]?.attribution ?? {}).map(([k, v]) => `${k} ${v}`).join(' · ') || '—'}.
+        Provider conversions use provider attribution and are not incremental.</p>
+    </> : providers.length > 0 && <Empty>Load reporting to see normalized spend, clicks, conversions and value.</Empty>}
+  </Panel>;
+}
+
 type BudgetResult = {allocations: {channel: string; proposedBudget: string}[]; reasonCodes: string[];
   interpretation: string; executionSupported: boolean};
 
-function BudgetDraft({api}: {api: Api}) {
+const SAMPLE_CHANNELS = [{channel: 'paid_search', spend: 4000, conversions: 9, contribution: 5200},
+  {channel: 'paid_social', spend: 3000, conversions: 4, contribution: 2600},
+  {channel: 'display', spend: 1000, conversions: 1, contribution: 400}];
+
+function BudgetDraft({api, evidence}: {api: Api; evidence: AdPerformance | null}) {
   const [result, setResult] = useState<BudgetResult | null>(null);
   const [error, setError] = useState('');
+  const fromReport = evidence?.channelEvidence;
   async function draft() {
     try {
       setResult(await api<BudgetResult>('v2/advertising/budget-drafts', 'POST', {
-        currency: 'USD', totalBudget: 10000, observations: 40,
-        channels: [{channel: 'paid_search', spend: 4000, conversions: 9, contribution: 5200},
-          {channel: 'paid_social', spend: 3000, conversions: 4, contribution: 2600},
-          {channel: 'display', spend: 1000, conversions: 1, contribution: 400}],
+        currency: fromReport?.currency ?? 'USD', totalBudget: 10000, observations: evidence?.rowCount ?? 40,
+        channels: fromReport ? [{channel: fromReport.channel, spend: fromReport.spend,
+          conversions: fromReport.conversions, contribution: fromReport.contribution}] : SAMPLE_CHANNELS,
       }));
       setError('');
     } catch (e) { setError(e instanceof Error ? label(e.message) : 'draft failed'); }
   }
-  return <Panel title="Media budget draft" subtitle="Descriptive allocation from synthetic channel evidence · no spend authority"
+  return <Panel title="Media budget draft" subtitle={fromReport ? `Descriptive allocation from loaded ${PROVIDER_LABEL[evidence?.provider ?? ''] ?? ''} evidence · no spend authority`
+    : 'Descriptive allocation from sample channel evidence · no spend authority'}
     actions={<button className="button subtle" onClick={draft}>Draft allocation</button>}>
     {error && <p className="inline-error" role="alert">{error}</p>}
     {result ? <>
-      <table><thead><tr><th scope="col">Channel</th><th scope="col">Proposed budget (USD)</th></tr></thead>
+      <table><thead><tr><th scope="col">Channel</th><th scope="col">Proposed budget</th></tr></thead>
         <tbody>{result.allocations.map(a => <tr key={a.channel}><td>{label(a.channel)}</td><td>{a.proposedBudget}</td></tr>)}</tbody></table>
-      <p className="footnote">{label(result.reasonCodes[0])}. {result.interpretation} Execution supported: no.</p>
+      <p className="footnote">{label(result.reasonCodes[0])}. {result.interpretation} Execution supported: no.
+        {fromReport && ' Contribution is approximated by reported conversion value; no margin model is applied.'}</p>
     </> : <Empty>Generates a recommendation only. There is no endpoint that changes media spend.</Empty>}
   </Panel>;
 }
 
 export function DomainView({info, data, api, open}: {info: DomainInfo; data: Workspace; api: Api; open: (id: string) => void}) {
+  const [evidence, setEvidence] = useState<AdPerformance | null>(null);
   const ops = data.operations?.domains?.[info.name];
   const counts = ops?.actions ?? {};
   const rows = data.workflows.flatMap(w => w.explanation.actions
@@ -83,6 +148,6 @@ export function DomainView({info, data, api, open}: {info: DomainInfo; data: Wor
           <td><Badge tone={e.evidenceLevel === 'experimental_estimate' ? 'green' : 'amber'}>{label(e.evidenceLevel)}</Badge></td></tr>)}</tbody></table>
         : <Empty>No assigned customers yet for this domain&apos;s purposes.</Empty>}
     </Panel>
-    {info.name === 'Advertising' && <BudgetDraft api={api}/>}
+    {info.name === 'Advertising' && <><MediaPerformance api={api} onEvidence={setEvidence}/><BudgetDraft api={api} evidence={evidence}/></>}
   </>;
 }

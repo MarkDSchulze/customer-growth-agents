@@ -14,7 +14,7 @@ CG-012,Operator console and browser tests,P0,implemented
 CG-013,Conversion cohorts and uncertainty,P0,implemented
 CG-014,Policy isolation and recovery verification,P0,implemented
 CG-015,Production SLO and governance approval,P0,pending_external_validation
-CG-016,Vendor sandbox connector,P1,implemented_pending_account_acceptance
+CG-016,Vendor sandbox connector,P1,sandbox_integrated_pending_account_validation
 CG-017,Sales qualification and task mutation,P1,partially_implemented
 CG-018,Advertising audience activation and regional scaling,P2,partially_implemented
 CG-019,Domain-specific deterministic assessments and findings,P0,implemented
@@ -28,3 +28,15 @@ CG-026,Fulfillment and onboarding signals,P1,pending
 CG-027,Marketing campaign planning and journey design,P1,pending
 CG-028,Ranking across competing cross-domain actions,P2,pending
 CG-029,Holdout-based demo experiment population,P2,pending
+CG-030,Connector contract allow-list guard and catalog,P0,implemented
+CG-031,Composable tenant connector templates,P0,implemented
+CG-032,Adobe Journey Optimizer journey execution and delivery evidence,P1,sandbox_integrated
+CG-033,Google Ads read-only reporting,P1,sandbox_integrated
+CG-034,Microsoft Foundry model runtime adapter,P1,sandbox_integrated
+CG-035,Microsoft Dynamics 365 CRM and service adapter,P1,sandbox_integrated
+CG-036,Meta Ads Insights read-only reporting,P1,sandbox_integrated
+CG-037,LinkedIn ad analytics read-only reporting,P2,sandbox_integrated
+CG-038,ERP/OMS/PIM read-only bridge contract,P2,mock_implemented
+CG-039,Second commerce provider (commercetools/Adobe Commerce/SFCC),P2,interface_defined
+CG-040,Braze or Salesforce Marketing Cloud journey executor,P2,interface_defined
+CG-041,Sandbox validation evidence per connector,P1,pending_external_accounts

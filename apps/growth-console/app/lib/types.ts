@@ -148,3 +148,35 @@ export type AuditRecord = {sequence: number; operation: string; outcome: string;
 
 export type LegacyStatus = {tenantId: string; killSwitch: boolean; mode: string; execution: string;
   policy: {version: string; dryRun: boolean; holdoutFraction: number}};
+
+export type ConnectorInfo = {
+  provider: string; key: string; category: string; description: string; auth: string;
+  objects: string[]; read_operations: string[]; write_operations: string[]; purposes: string[];
+  consent_requirements: string[]; freshness: string; pagination: string; retry: string;
+  idempotency: string; audit_events: string[]; sandbox: string; simulation: string;
+  maturity: string; evidence: string[]; prohibited: string[]; configured: boolean;
+  rate_limits: {description: string};
+};
+
+export type ConnectorCatalog = {
+  categories: Record<string, string>; maturityLevels: Record<string, string>;
+  connectors: ConnectorInfo[]; liveActionsEnabled: boolean;
+};
+
+export type AdRow = {
+  provider: string; level: string; accountRef: string; entityRef: string; entityName: string | null;
+  date: string; timezone: string; currency: string; spend: string; impressions: number; clicks: number;
+  conversions: string; conversionValue: string | null; costPerConversion: string | null; ctr: number | null;
+  attribution: Record<string, string>;
+};
+
+export type AdPerformance = {
+  provider: string; level: string; rows: AdRow[]; rowCount: number;
+  totalsByCurrency: Record<string, {spend: string; impressions: number; clicks: number; conversions: string;
+    conversionValue: string; ctr: number | null; costPerConversion: string | null}>;
+  channelEvidence: {currency: string; channel: string; spend: number; conversions: number; contribution: number} | null;
+  dataClassification: string; readOnly: boolean;
+};
+
+export type DeliveryResult = {workflowId: string; evidence: {actionId: string; domain: string; state: string;
+  provider: string; observedAt: string; journeyRef: string | null; channel: string | null; detail: string | null}[]};

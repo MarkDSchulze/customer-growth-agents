@@ -1,33 +1,105 @@
-# Tenant connector setup
+# Integrations: strategy, contract, maturity and setup
 
-No connector credentials are accepted through the operator API. Inject `GROWTH_CONNECTOR_PROFILES` from Secrets Manager or an equivalent approved vault as JSON. Prefer one credential template per tenant; separately register each pseudonymous customer's provider IDs using `PUT /v2/identity-bindings` with a verified tenant admin token. The identity record is protected by RLS and an execution-time version check. Never use real customer identities in CI or development fixtures.
+Growth OS is vendor-neutral. Core decisioning, policy and orchestration depend only on three small protocols — a **context resolver** (`CustomerContext`), an **executor** (`status`/`execute` by stable action key, optional `evidence`) and a **model gateway** (`advise`). Vendor code lives in `src/growth/connectors/` and `src/growth/enterprise/foundry.py`. The core product runs with every provider disabled (synthetic fixtures, synthetic adapter, deterministic advice, synthetic reporting in development).
 
-A template has `tenantId`, `region`, `salesforce`, `adobe`, `shopify`, and `allowSandboxTaskWrites` (false by default). The `salesforce` object needs sandbox `baseUrl` and `accessToken`; optional `apiVersion` defaults to v65.0. The `adobe` object needs `accessToken`, `apiKey`, `organizationId`, named non-production `sandbox`, `purposeEligibilityPaths`, and `advertisingConsentPath`. The `shopify` object needs `shop` (subdomain only), `accessToken`, and optionally `webhookSecret`; API version defaults to 2026-10.
+No connector credentials are accepted through the operator API. Inject `GROWTH_CONNECTOR_PROFILES`, `GROWTH_AD_REPORTING_PROFILES` and model credentials from an approved vault. Never put real customer identities in CI or development fixtures.
 
-Adobe purpose mappings are explicit client-approved boolean paths, for example `"purposeEligibilityPaths":{"lead_qualification":["_brand","leadPurposeAllowed"]}`. Missing, nonboolean or false values deny the purpose before Salesforce or Shopify context is read. Email also requires `consents.marketing.any.val` and `consents.marketing.email.val` equal `y`. Advertising requires a dedicated true CMP field at `advertisingConsentPath`; sharing consent never substitutes for it. Field mappings and lawful-purpose rules require tenant privacy approval.
+## Connector contract
 
-An identity binding has `customerRef`, `region`, `salesforceContact` (15/18-character Contact ID), `adobeProfile`, `shopifyCustomer` (Customer GID), and `shopifyVariants` (ProductVariant GIDs). Provider credentials are deliberately absent. Update bindings through the API so customer guards, audit and execution-time version invalidation apply.
+Every integration has a typed `ConnectorDescriptor` (`src/growth/connectors/contract.py`, catalog in `catalog.py`, served at `GET /v2/connectors/catalog`) declaring: provider identity, tenant and region scope, authentication method, objects, read operations, write operations, purpose and consent requirements, rate limits, data freshness, pagination, retry behavior, error classification (retryable, permanent, ambiguous, unauthorized, rate-limited), idempotency, audit events, sandbox and simulation status, maturity, evidence, and prohibited operations.
 
-## Provider prerequisites
+Every new adapter sends HTTP only through `guarded_json` with an `OperationGuard`: an allow-list of origin, method, path pattern and, where needed, a request-body pattern (Google Ads admits only `SELECT` GAQL against reporting resources). Write operations additionally require the connector instance to be write-enabled (sandbox plus explicit tenant opt-in). Tests assert that prohibited mutations — Google Ads mutate services, Meta campaign/audience writes, LinkedIn campaign writes, Dynamics opportunity writes — are refused before any request is sent.
 
-Salesforce: use an approved sandbox `*.sandbox.my.salesforce.com` with read access to Contact, Case and Task, including numeric `Growth_Fit_Score__c` and `Growth_Engagement_Score__c`. To permit internal tasks, explicitly set `allowSandboxTaskWrites:true` and create Task field `Growth_Action_Key__c` as a **unique external ID**. The adapter verifies its describe metadata before writing, uses fixed task fields and reconciles by that key. It cannot update opportunity stages or production orgs. Provision least-privilege OAuth credentials and rotate them through the vault; automatic token renewal is external to this adapter.
+Connector failures never bypass eligibility: any provider error makes the context `sourceAvailable=false`, and the gateway suppresses consequential actions (`SOURCE_UNAVAILABLE`). Ambiguous write acknowledgements reconcile by stable key before any retry.
 
-Adobe: provision Profile Access read permissions for the named sandbox and tenant-approved XDM purpose/consent fields. The adapter reads profiles; it does not claim that a profile read or audience request confirms delivery. Activation needs an independently approved bridge implementing the HTTP executor below and a delivery/experiment measurement contract before a live pilot.
+## Maturity register
 
-Shopify: use a development store with approved customer/order/product/inventory scopes and protected customer-data permissions. The adapter uses GraphQL queries only. Configure an orders/create webhook at `/v2/webhooks/shopify/orders`; HMAC and shop/customer identity mapping are verified before storing pseudonymous order evidence. Order evidence suppresses recovery even if it precedes abandonment. No price, discount, customer-message or order mutation is supported.
+Definitions: **Interface defined** (descriptor and protocol only) → **Mock implemented** (mock and contract tests, no vendor client) → **Sandbox integrated** (client written to the documented vendor API with sandbox-only guards, contract-tested against recorded responses, not yet run against a real account) → **Sandbox validated** (run against a real sandbox with retained evidence) → **Production capable pending external approval** → **Production validated**. The descriptor model refuses *sandbox validated* or higher without evidence. **No connector here has been run against a real vendor account**, so nothing is above *sandbox integrated*.
 
-## HTTP execution bridge
+| Category | Connector | Maturity | Operations |
+|---|---|---|---|
+| AI model and agent runtimes | Microsoft Foundry | Sandbox integrated | Inference only (strict JSON schema); deterministic fallback |
+| | OpenAI-compatible endpoint | Sandbox integrated | Inference only |
+| CRM and Sales | Salesforce | Sandbox integrated | Contact/Case/Task reads; opt-in sandbox Task upsert |
+| | Microsoft Dynamics 365 (Sales, Customer Service) | Sandbox integrated | Contact/account/lead/opportunity/incident/task reads; opt-in sandbox task upsert |
+| Customer identity and CDP | Adobe Experience Platform | Sandbox integrated | Profile purpose and consent reads |
+| | Adobe Real-Time CDP audiences | Interface defined | Kept separate from journey execution |
+| | Dynamics 365 Customer Insights - Data | Interface defined | — |
+| Marketing automation and journey execution | Adobe Journey Optimizer | Sandbox integrated | Approved journey trigger; evidence lookup |
+| | Salesforce Marketing Cloud Engagement | Interface defined | `JourneyExecutor` contract |
+| | Braze | Interface defined | `JourneyExecutor` contract |
+| | Dynamics 365 Customer Insights - Journeys | Interface defined | `JourneyExecutor` contract |
+| | Synthetic simulation adapter | Mock implemented | All five tools (synthetic receipts) |
+| Advertising and media intelligence | Google Ads | Sandbox integrated | Read-only reporting |
+| | Meta Marketing API | Sandbox integrated | Read-only Ads Insights |
+| | LinkedIn Marketing API | Sandbox integrated | Read-only ad analytics |
+| | Synthetic reporting | Mock implemented | Development only |
+| Commerce | Shopify | Sandbox integrated | Read-only GraphQL; HMAC order webhook |
+| | commercetools, Adobe Commerce, Salesforce Commerce Cloud | Interface defined | `CommerceContext` contract |
+| ERP, OMS, product and inventory | Operational context bridge | Mock implemented | Read-only normalized bridge + synthetic ERP |
+| | SAP S/4HANA, Oracle Fusion/NetSuite | Interface defined | Via the bridge contract |
+| Analytics and measurement | Growth OS outcome ingestion | Mock implemented | `POST /v2/outcomes`, `GET /v2/measurement` (synthetic producers) |
 
-Set `GROWTH_SANDBOX_URL`, `GROWTH_SANDBOX_ALLOWED_HOSTS`, and secret `GROWTH_SANDBOX_BINDINGS` mapping a bearer token to `{tenantId,region}`. Regional enterprise mode requires HTTPS; redirects are disabled. The bridge supports tenant-scoped `POST /execute` and `POST /status` with the same stable action key, fixed tool/payload and full verified scope. Status must return authoritative accepted/not-found/unknown evidence. It must atomically deduplicate effects and never infer not-found from an unknown timeout. See `src/growth/enterprise/sandbox.py` for the runnable synthetic protocol and `tests/enterprise/` for adapter contract tests.
+To promote a connector, run it against a real sandbox, retain the evidence (request/response logs with secrets redacted, test report, account and API version), add the evidence references to its descriptor, and update this table in the same change.
 
-Without native task writes, effects route to the configured bridge or independent synthetic adapter. The console labels those capabilities; synthetic receipts are not evidence of real provider acceptance. Do not enable real messaging, spend or price mutation through a bridge without approved controls.
+## Tenant composition (`GROWTH_CONNECTOR_PROFILES`)
 
-## Outcome ingestion
+A template (keyed by any name) has `tenantId`, `region`, and optional provider objects, validated at startup:
 
-Authoritative outcomes (orders, CRM lead conversions, audience conversions, case resolutions, renewals) enter through `POST /v2/outcomes` using the `growth.outcome.v1` contract (`contracts/outcome-event.schema.json`). The caller must be a producer or admin bound to the tenant and region through `GROWTH_SOURCE_BINDINGS`, and must hold a purpose that measures that outcome kind. Monetary values require a currency; contribution margin is optional and should come from the finance-approved margin model, not be estimated by Growth OS. No vendor connector currently pushes outcomes automatically; the Shopify order webhook records order evidence for suppression but not order value.
+- exactly one CRM: `salesforce` **or** `dynamics` (`EXACTLY_ONE_CRM_REQUIRED`);
+- a consent source: `adobe`, or `dynamics` with `purposeConsentAttributes` (`CONSENT_SOURCE_REQUIRED`);
+- `journeyOptimizer` requires `adobe` for the AEP identity (`JOURNEY_OPTIMIZER_REQUIRES_AEP_IDENTITY`);
+- optional `shopify` and `operations`; without either, `cart_recovery` and `commerce_personalization` are denied for that tenant (fail closed);
+- `allowSandboxTaskWrites` (default false) enables CRM task upserts only in sandboxes.
 
-## Regional source and model configuration
+Customer identity bindings (`PUT /v2/identity-bindings`) carry `salesforceContact`, `dynamicsContact`, `adobeProfile`, `shopifyCustomer` and `shopifyVariants`. Each is optional individually, but a binding missing an identifier required by the tenant's template resolves no context (`SOURCE_UNAVAILABLE`). Bindings are protected by RLS and an execution-time identity-version check. Existing Salesforce + Adobe + Shopify templates and bindings are unchanged.
 
-`GROWTH_SOURCE_BINDINGS` binds each trusted producer subject to a tenant and region. Broker ACLs must prevent untrusted publishers from impersonating these source identities. Deploy an isolated regional topic/cluster and regional Temporal namespace per data boundary; a body field cannot override the verified JWT or broker binding. Provision tenant policy with a platform administrator and restrict allowed purposes/domains and action limits before ingestion.
+## Existing reference integrations
 
-Optional model advice requires `GROWTH_MODEL_PROVIDER=openai_compatible`, HTTPS allowlisted `GROWTH_MODEL_BASE_URL`, `GROWTH_MODEL_NAME`, a secret API key and `GROWTH_MODEL_REGION` equal to runtime region. The model receives bounded nonidentifying facts after eligibility checks. Malformed or unavailable advice falls back deterministically. Configure a provider with independently verified regional processing and retention; a configured region string is not proof of provider residency.
+**Salesforce** — approved sandbox `*.sandbox.my.salesforce.com` with read access to Contact, Case and Task, including numeric `Growth_Fit_Score__c` and `Growth_Engagement_Score__c`. For internal tasks, set `allowSandboxTaskWrites:true` and create Task field `Growth_Action_Key__c` as a **unique external ID**; the adapter verifies it via describe before writing and reconciles by that key. No opportunity, forecast or production writes.
+
+**Adobe Experience Platform** — Profile Access read permission in a named non-production sandbox. Purpose mappings are explicit boolean paths (`purposeEligibilityPaths`); email requires `consents.marketing.any` and `consents.marketing.email` equal `y`; advertising requires a dedicated `advertisingConsentPath`. Purpose is evaluated before any other provider is read. Profile reads are not delivery evidence.
+
+**Shopify** — development store, GraphQL queries only (no mutations), `orders/create` webhook at `/v2/webhooks/shopify/orders` with HMAC and identity verification. No price, discount, message or order mutation.
+
+## Priority integrations
+
+### Adobe Journey Optimizer (marketing journey execution)
+
+`journeyOptimizer` config: `sandbox` (named, not production), `organizationId`, `accessToken`, `apiKey`, `inletUrl` (an Experience Platform HTTP streaming inlet on `dcs.adobedc.net`), `schemaId`, `datasetId`, `tenantNamespace`, `identityNamespace`, `evidenceUrl` + `evidenceHosts` + `evidenceToken`, and `journeys` — an explicit mapping from Growth OS templates (`cart-recovery-v1`, `lead-nurture-v1`, `service-retention-v1`) to `{eventId, journeyId, approvedJourneyVersion, reentryDisabled: true}`.
+
+Behavior: the gateway rechecks consent, purpose, service, order and approval immediately before execution. The adapter then (1) asks the evidence lookup whether an event with `_id` = stable action key exists, (2) posts one unitary event carrying only identity, the mapped AJO event ID and governance metadata (no free-form content), and (3) treats the inlet `xactionId` as the acceptance receipt. Ambiguous acknowledgements reconcile through the lookup; `unknown` never authorizes a resend. `GET /v2/workflows/{id}/delivery` reads delivery evidence (`delivered`, `pending`, `failed`, `suppressed_by_provider`, `unknown`) and audits it as `action.delivery`.
+
+External prerequisites: approved, published journeys with re-entry disabled; an event configuration per journey; a streaming inlet and dataset; and a **tenant-operated evidence lookup** over the Journey Optimizer step-event dataset implementing `GET /v1/journey-events/{key}` → `{state: accepted|not_found|unknown, journeyId, delivery: {state, channel}}`, which must answer `unknown` during ingestion lag. Without the lookup the adapter cannot execute. Human approval for Marketing can be required through tenant policy (`requireApproval`).
+
+Salesforce Marketing Cloud Engagement and Braze implement the same `JourneyExecutor` protocol (`status`, `execute`, `evidence` by stable key) when needed; only one provider is implemented now.
+
+### Google Ads (read-only reporting)
+
+`GROWTH_AD_REPORTING_PROFILES` → `{"<tenant>": {"region": ..., "googleAds": {"customerId", "loginCustomerId"?, "developerToken", "accessToken", "apiVersion"}}}`. The connector issues fixed GAQL `SELECT` templates via `googleAds:searchStream` for account, campaign, ad group and keyword levels and normalizes spend (cost micros), impressions, clicks, conversions, conversion value, cost per conversion, CTR, account currency, reporting date and account time zone, plus conversion-action attribution models where available. Windows are limited to 93 days; responses to 4 MB / 20,000 rows. Use an OAuth credential without write scopes where possible; the guard refuses mutate services regardless.
+
+### Microsoft Foundry (AI runtime)
+
+`GROWTH_MODEL_PROVIDER=azure_foundry`, `GROWTH_MODEL_BASE_URL` (Foundry resource endpoint on an allow-listed host), `GROWTH_MODEL_NAME` (approved deployment), `GROWTH_MODEL_REGION` (Azure region bound to the Growth OS region: `us-east-1` → eastus/eastus2/centralus/westus3, `eu-west-1` → West/North Europe, Sweden/France/Germany, `ap-southeast-2` → Australia East/Southeast), `GROWTH_FOUNDRY_AUTH=entra` (client credentials; preferred) or `api_key`. Requests use strict JSON-schema output with minimized facts, a 5 s budget and at most two attempts on 429/5xx; anything else falls back to the deterministic baseline (`deterministic-fallback-v3`). Model version (`foundry:<deployment>:<served model>`) is recorded per agent; OpenTelemetry spans carry `gen_ai.*` attributes and fallback state, and `last_call` metadata can feed Foundry evaluations. Foundry never replaces Temporal or the policy gateway.
+
+## Second-wave integrations
+
+### Microsoft Dynamics 365 (Sales and Customer Service)
+
+`dynamics` config: `environmentUrl` (`https://<org>.crm<N>.dynamics.com`), `environmentType` (`sandbox`|`production`; writes only in sandbox), exactly one of `accessToken` or `entra` client credentials, optional attribute mappings (`fitScoreAttribute`, `engagementAttribute`, `strategicAccountAttribute` + `strategicValues`), consent mappings (`purposeConsentAttributes`, `advertisingConsentAttribute`), and `taskKeyAttribute` (default `growth_actionkey`, which must be a task **alternate key**, verified in metadata before every write). Lead fit falls back to lead quality (hot 90, warm 65, cold 30); incident priority 1 (High) is a severe case. Opportunities are read-only context. A tenant cannot configure Dynamics and Salesforce together. Customer Insights - Data and - Journeys are interface-defined.
+
+### Meta Marketing API and LinkedIn Marketing API (read-only reporting)
+
+`meta`: `adAccountId`, `accessToken` (system user with `ads_read`), `apiVersion`, `conversionActionTypes`, `attributionWindows`. Levels: account, campaign, ad set, ad; cursor paging is followed on the guarded insights path only (max 20 pages). Attribution windows and action types are retained on every row.
+
+`linkedin`: `adAccountId`, `accessToken`, `apiVersion` (`LinkedIn-Version` header). Account and campaign analytics with daily granularity in UTC. An approved developer application and reporting scope are external prerequisites.
+
+Reporting is exposed at `GET /v2/advertising/performance?provider=&level=&since=&until=` (operator/admin with `audience_activation` purpose), audited as `connector.read`, and can feed the descriptive budget draft. Currencies are never combined.
+
+## Commerce and operational context
+
+Shopify remains the storefront connector. commercetools, Adobe Commerce and Salesforce Commerce Cloud implement `CommerceContext` when a validated use case exists. The **operational context bridge** (`operations`: `baseUrl`, `allowedHosts`, `token`, `system`) is a read-only, tenant-operated HTTPS service implementing `GET /v1/operational-context?customerRef=&products=&purpose=` → `OperationalSnapshot` (`openOrder`, `recentOrder`, `fulfillment`, per-product `available`/`entitled`/`priceCurrent`, `asOf`, `system`). It is authoritative over storefront data: products it does not confirm are unavailable, orders suppress recovery, and delayed fulfillment is shown as a Service finding. SAP and Oracle are reached through this bridge.
+
+## HTTP execution bridge and source configuration
+
+`GROWTH_SANDBOX_URL`, `GROWTH_SANDBOX_ALLOWED_HOSTS` and secret `GROWTH_SANDBOX_BINDINGS` route effects to a tenant-scoped bridge implementing `POST /v1/execute` and `POST /v1/status` by stable key (see `src/growth/enterprise/sandbox.py`). `GROWTH_SOURCE_BINDINGS` binds trusted producer subjects to tenant and region for `/v2/events` and `/v2/outcomes`. Synthetic receipts are never evidence of real provider acceptance. Do not enable real messaging, spend or price mutation through any adapter without approved controls.

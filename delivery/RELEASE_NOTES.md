@@ -1,5 +1,34 @@
 # Release notes
 
+## 0.4.0 — 2026-11-30 (recommended version: minor, additive)
+
+Integrations release. All changes are additive: existing tenant templates, identity bindings, APIs and events remain valid. Identity binding provider identifiers became individually optional (a relaxation), and `CustomerContext` gained two informational fields.
+
+### Added
+- **Connector contract** (`connectors/contract.py`): typed descriptors for every integration and an `OperationGuard` allow-list on every new adapter's HTTP calls. Maturity at or above *sandbox validated* is rejected without evidence. Catalog of 24 connectors across eight categories at `GET /v2/connectors/catalog`.
+- **Composable tenants**: exactly one CRM (Salesforce or Dynamics 365), an explicit consent source, optional Shopify, ERP/OMS bridge and Journey Optimizer; commerce purposes fail closed without a commerce source.
+- **Adobe Journey Optimizer** execution adapter: explicit journey/event mappings, stable event IDs, evidence-lookup reconciliation, delivery evidence, re-entry must be disabled. `GET /v2/workflows/{id}/delivery`.
+- **Google Ads, Meta and LinkedIn** read-only reporting normalized to one row contract; `GET /v2/advertising/performance`; reporting can feed the descriptive budget draft.
+- **Microsoft Foundry** model gateway: approved deployments, strict JSON schema, Entra ID or API key, region binding, bounded retry, deterministic fallback, model metadata and telemetry.
+- **Microsoft Dynamics 365** (Dataverse) CRM/service adapter with consent attributes and sandbox task upsert by verified alternate key.
+- **ERP/OMS/PIM** read-only bridge contract with synthetic ERP and authoritative overlay; commerce provider interface.
+- Console: live connector catalog by category with maturity and contract details; read-only media performance in Advertising; delivery-evidence check on workflows.
+- 24 connector contract tests (mock transports, no credentials), including end-to-end governed execution through Salesforce + Adobe + Shopify + Journey Optimizer, consent revocation and connector outage.
+
+### Maturity
+Nothing has been run against a real vendor account. Salesforce, Adobe Experience Platform, Shopify, Journey Optimizer, Google Ads, Meta, LinkedIn, Dynamics 365, Foundry and the OpenAI-compatible gateway are **sandbox integrated**; the bridge, synthetic adapters and outcome ingestion are **mock implemented**; Braze, Salesforce Marketing Cloud, Customer Insights, Real-Time CDP activation, commercetools, Adobe Commerce, Salesforce Commerce Cloud, SAP and Oracle are **interface defined**.
+
+### Verification (2026-11-30, this environment)
+| Command | Result |
+|---|---|
+| `make lint` (contracts, ruff, mypy, tsc, eslint, AsyncAPI) | Pass |
+| `make test` | 128 passed, 3 integration tests deselected |
+| `make test-e2e` | 38 passed |
+| `make security` (secret scan, Bandit, pip-audit, npm audit) | Pass; no known vulnerabilities |
+| Playwright (4 tests incl. axe WCAG 2.2 AA, mobile) | 4 passed |
+| Kafka/Temporal stack, `make infrastructure` | Not run: no Docker daemon; Terraform/Helm not installed |
+
+
 ## 0.3.0 — 2026-11-29 (recommended version: minor, additive)
 
 A minor version is appropriate: all changes are additive. No existing v1 or v2 field, endpoint or event was removed or retyped; schema migration 003 only adds a table.

@@ -143,12 +143,12 @@ export default function Home() {
           {view === 'Customers' && <Customers data={data} api={api} customer={customer} setCustomer={setCustomer} open={open} onError={onError}/>}
           {view === 'Governance' && <Governance data={data} open={open} toggleKill={toggleKill} exportAudit={exportAudit} busy={busy}/>}
           {view === 'Measurement' && <Measurement data={data}/>}
-          {view === 'Integrations' && <Integrations data={data}/>}
+          {view === 'Integrations' && <Integrations data={data} api={api} onError={onError}/>}
           {view === 'Audit' && <Audit token={token} exportAudit={exportAudit} updated={data.updated}/>}
           {view === 'Recovery v1' && <LegacyRecovery api={api} tenantId={data.legacy?.tenantId ?? 'tenant-demo'} onError={onError}/>}
         </>}
         <footer className="page-footer"><span>Synthetic reference implementation · No live customer contact, spend or pricing changes</span>
-          <span>Growth OS v0.3.0</span></footer>
+          <span>Growth OS v0.4.0</span></footer>
       </main>
     </div>
   </div>;

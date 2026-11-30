@@ -83,8 +83,7 @@ class DynamicsConnector:
             self.tokens = tokens
         elif config.accessToken is not None:
             self.tokens = TokenProvider.static(config.accessToken)
-        else:
-            assert config.entra is not None
+        elif config.entra is not None:
             self.tokens = entra_client_credentials(
                 config.entra.tenantId,
                 config.entra.clientId,
@@ -92,6 +91,8 @@ class DynamicsConnector:
                 f"{origin}/.default",
                 self.client,
             )
+        else:
+            raise ValueError("DYNAMICS_EXACTLY_ONE_AUTH_METHOD")
         api = f"/api/data/{config.apiVersion}"
         self.url = origin + api
         key = re.escape(config.taskKeyAttribute)

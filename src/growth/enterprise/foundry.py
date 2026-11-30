@@ -94,7 +94,8 @@ class FoundryGateway:
     def _headers(self) -> dict[str, str]:
         if self.auth == "api_key":
             return {"api-key": self.api_key.get_secret_value()}
-        assert self.tokens is not None
+        if self.tokens is None:
+            raise ValueError("FOUNDRY_ENTRA_TOKEN_PROVIDER_REQUIRED")
         return {"Authorization": f"Bearer {self.tokens.token()}"}
 
     def _call(self, domain: Domain, facts: dict[str, bool | int]) -> tuple[Advice, str]:

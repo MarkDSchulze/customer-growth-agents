@@ -57,8 +57,11 @@ test('operator approves advertising, inspects trace and manages the kill switch'
   await detail.getByRole('button', {name: 'Approve bound plan and recheck'}).click();
   await expect(detail.getByText('Executed; adapter receipt recorded')).toBeVisible();
   await expect(detail.getByText(/Approved by local-operator/)).toBeVisible();
+  await detail.getByRole('button', {name: 'Check delivery evidence'}).click();
+  await expect(detail.getByText('Simulated acceptance only; this is not evidence of delivery to a customer.')).toBeVisible();
   await detail.getByText(/Operator trace/).click();
   await expect(detail.getByText('approval.decision')).toBeVisible();
+  await expect(detail.getByText('action.delivery')).toBeVisible();
   await accessible(page);
   await page.screenshot({path: 'test-results/workflow.png', fullPage: true});
 
@@ -87,17 +90,31 @@ test('five domain workspaces, measurement honesty and integrations', async ({pag
   await expect(page.getByText('Priority A lead (score 80+) · Route to strategic account team', {exact: false}).first()).toBeVisible();
   await expect(page.getByText('Lead score is below the qualification threshold', {exact: false}).first()).toBeVisible();
   await nav(page, 'Advertising').click();
+  await page.getByRole('button', {name: 'Load reporting'}).click();
+  await expect(page.getByText('Synthetic reporting for development. Not real media performance.')).toBeVisible();
+  await expect(page.getByRole('cell', {name: 'search-brand'})).toBeVisible();
   await page.getByRole('button', {name: 'Draft allocation'}).click();
   await expect(page.getByText('Execution supported: no.', {exact: false})).toBeVisible();
+  await expect(page.getByText('approximated by reported conversion value', {exact: false})).toBeVisible();
   await accessible(page);
   await nav(page, 'Measurement').click();
   await expect(page.getByText('Attributed revenue is not incremental revenue.', {exact: false})).toBeVisible();
   await expect(page.getByText('Not randomized').first()).toBeVisible();
   await accessible(page);
   await nav(page, 'Integrations').click();
-  for (const provider of ['Salesforce', 'Adobe Experience Platform', 'Shopify'])
-    await expect(page.getByRole('heading', {name: provider, exact: true})).toBeVisible();
-  await expect(page.getByText('Opportunity stage, forecast or pipeline mutation')).toBeVisible();
+  for (const category of ['AI model and agent runtimes', 'CRM and Sales', 'Customer identity and CDP',
+    'Marketing automation and journey execution', 'Advertising and media intelligence', 'Commerce',
+    'ERP, OMS, product and inventory context', 'Analytics and measurement'])
+    await expect(page.getByRole('heading', {name: category, exact: true})).toBeVisible();
+  for (const provider of ['Salesforce', 'Adobe Experience Platform', 'Shopify', 'Adobe Journey Optimizer',
+    'Google Ads', 'Microsoft Foundry', 'Microsoft Dynamics 365', 'Meta Marketing API', 'LinkedIn Marketing API'])
+    await expect(page.locator('.connector-row strong', {hasText: provider}).first()).toBeVisible();
+  await expect(page.locator('.connector-row', {hasText: 'Braze'}).getByText('interface defined')).toBeVisible();
+  await expect(page.getByText('sandbox validated', {exact: true})).toHaveCount(1); // definition only
+  await page.locator('.connector-row', {hasText: 'Microsoft Dynamics 365'}).getByText('Contract details').click();
+  await expect(page.getByText('Opportunity, forecast or pipeline mutation')).toBeVisible();
+  await accessible(page);
+  await page.screenshot({path: 'test-results/integrations.png', fullPage: true});
   await nav(page, 'Recovery v1').click();
   await page.getByRole('button', {name: 'Run v1 recovery demo'}).click();
   await expect(page.getByRole('cell', {name: 'cart-demo-001'})).toBeVisible();

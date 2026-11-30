@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import {Check, RefreshCw, Users, X} from 'lucide-react';
 import type {Api} from '../lib/api';
-import type {TraceEvent, Workflow} from '../lib/types';
+import type {DeliveryResult, TraceEvent, Workflow} from '../lib/types';
 import {label, time} from '../lib/format';
 import {Badge, DomainChip, StateBadge} from './ui';
 
@@ -14,6 +14,7 @@ export function WorkflowDetail({id, api, close, changed, openCustomer, onError}:
   const [w, setW] = useState<Workflow | null>(null);
   const [trace, setTrace] = useState<TraceEvent[]>([]);
   const [busy, setBusy] = useState(false);
+  const [delivery, setDelivery] = useState<DeliveryResult | null>(null);
   const load = useCallback(async () => {
     const [workflow, events] = await Promise.all([
       api<Workflow>(`v2/workflows/${id}`),
@@ -42,6 +43,11 @@ export function WorkflowDetail({id, api, close, changed, openCustomer, onError}:
       await load(); changed();
     } catch (e) { onError(e instanceof Error ? e.message : 'COMMAND_FAILED'); }
     finally { setBusy(false); }
+  }
+
+  async function checkDelivery() {
+    try { setDelivery(await api<DeliveryResult>(`v2/workflows/${id}/delivery`)); changed(); }
+    catch (e) { onError(e instanceof Error ? e.message : 'DELIVERY_CHECK_FAILED'); }
   }
 
   if (!w) return <section className="panel detail" aria-label="Workflow details"><p className="empty">Loading…</p></section>;
@@ -89,7 +95,17 @@ export function WorkflowDetail({id, api, close, changed, openCustomer, onError}:
         {!['COMPLETED', 'SUPPRESSED', 'HOLDOUT', 'CANCELLED', 'EXPIRED', 'FAILED_REVIEW', 'DRY_RUN'].includes(w.state) &&
           <button className="button subtle" disabled={busy} onClick={() => command('cancel')}>Cancel workflow</button>}
         <button className="button subtle" onClick={() => openCustomer(w.customerRef)}><Users size={14}/>Customer journey</button>
+        {w.actions.some(a => a.state === 'ACCEPTED' && ['trigger_approved_journey', 'activate_approved_audience'].includes(a.tool)) &&
+          <button className="button subtle" onClick={checkDelivery}>Check delivery evidence</button>}
       </div>
+      {delivery && <div className="delivery" aria-live="polite">
+        <h3 className="subhead">Delivery evidence</h3>
+        <p className="hint">Acceptance is a provider receipt; delivery is a separate fact reported only by an authoritative evidence source.</p>
+        <ul className="reason-list">{delivery.evidence.map(e => <li key={e.actionId}>
+          <Badge tone={e.state === 'delivered' ? 'green' : e.state === 'failed' ? 'red' : e.state === 'simulated' ? 'blue' : 'amber'}>{label(e.state)}</Badge>
+          <div><strong>{e.domain} · {e.provider}</strong>
+            <p>{e.detail ?? [e.channel, e.journeyRef].filter(Boolean).join(' · ')}</p></div></li>)}</ul>
+      </div>}
       <details className="checks"><summary>Operator trace ({trace.length} audit events)</summary>
         <dl className="facts compact">
           <dt>Workflow</dt><dd><code>{w.workflowId.slice(0, 16)}…</code> · generation {w.generation}</dd>

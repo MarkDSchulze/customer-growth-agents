@@ -4,7 +4,7 @@
 
 Growth OS is a vendor-neutral intelligence, decisioning and orchestration layer that sits above an enterprise's existing CRM, CDP, marketing, advertising, commerce and service platforms. Five domain agents (**Marketing, Advertising, Sales, Commerce, Service**) assess each customer signal together; deterministic rules decide what is allowed; durable workflows coordinate execution; people approve what matters. Systems of record stay authoritative.
 
-Version 0.3 adds domain-specific assessments, plain-language decision explanations, outcome capture and honest experiment measurement, nine cross-domain customer stories and a rebuilt operator console. The implementation is runnable and tested with synthetic data; account-specific sandbox acceptance, production load, recovery and business approvals remain release gates. See [implementation status](delivery/IMPLEMENTATION_STATUS.md) and [release notes](delivery/RELEASE_NOTES.md).
+Version 0.4 adds a vendor-neutral connector contract and integrations (Journey Optimizer, Google Ads, Meta, LinkedIn, Microsoft Foundry, Dynamics 365, ERP bridge). Version 0.3 added domain-specific assessments, plain-language decision explanations, outcome capture and honest experiment measurement, nine cross-domain customer stories and a rebuilt operator console. The implementation is runnable and tested with synthetic data; account-specific sandbox acceptance, production load, recovery and business approvals remain release gates. See [implementation status](delivery/IMPLEMENTATION_STATUS.md) and [release notes](delivery/RELEASE_NOTES.md).
 
 ![Enterprise overview](docs/enterprise.png)
 
@@ -68,15 +68,20 @@ Before effects, the gateway rechecks current identity version, purpose, consent,
 
 ## Enterprise integrations
 
-| Provider | Implemented boundary |
-|---|---|
-| AWS | Terraform for private regional EKS, multi-AZ encrypted PostgreSQL, IAM-authenticated MSK Serverless, KMS, Secrets Manager and immutable S3 audit storage; Helm API/worker replicas, HPA, disruption budgets, security contexts and network policy |
-| Salesforce | Sandbox Contact/Case/Task context; optional idempotent internal Task upsert using a verified unique external-ID field; no pipeline stage mutation |
-| Adobe Experience Platform | Named non-production sandbox profile, explicit purpose and consent mappings; activation uses an approved idempotent HTTP bridge, not an invented native delivery guarantee |
-| Shopify | Read-only customer/order/inventory/product GraphQL context and authenticated order webhook; no pricing, discount or order mutation |
-| Model provider | Optional HTTPS OpenAI-compatible JSON advice with host/region binding, time/size/token limits and deterministic fallback |
+Integrations are optional, vendor-neutral and allow-listed. The core product runs with every provider disabled. Every connector declares a typed contract (scope, authentication, operations, purposes, limits, freshness, retry, idempotency, audit, sandbox status) and an honest maturity level; see the [integration strategy and register](delivery/CONNECTORS.md) and [ADR-010](architecture/adr/010-connector-contract.md).
 
-Configure credentials server-side in an approved vault. Customer identity bindings have a separate tenant-scoped database lifecycle. See [connector setup](delivery/CONNECTORS.md), [AWS deployment](infrastructure/aws/README.md), and [operator runbook](delivery/RUNBOOK.md). No AWS resources or real customer actions are deployed by repository setup or CI.
+| Category | Implemented (sandbox integrated unless noted) | Interface defined |
+|---|---|---|
+| AI runtimes | Microsoft Foundry, OpenAI-compatible endpoint (advice only; deterministic fallback) | — |
+| CRM and Sales | Salesforce **or** Dynamics 365 per tenant: context and opt-in sandbox task upsert; no pipeline mutation | — |
+| Identity and CDP | Adobe Experience Platform purpose and consent | Real-Time CDP activation, Customer Insights - Data |
+| Marketing execution | Adobe Journey Optimizer (approved journeys, reconciliation, delivery evidence); synthetic adapter (mock) | Salesforce Marketing Cloud, Braze, Customer Insights - Journeys |
+| Advertising intelligence | Google Ads, Meta, LinkedIn read-only reporting; no spend, bid, budget or targeting mutation | — |
+| Commerce | Shopify read-only context and signed order webhook | commercetools, Adobe Commerce, Salesforce Commerce Cloud |
+| ERP, OMS, PIM | Read-only operational bridge contract with synthetic ERP (mock) | SAP S/4HANA, Oracle via the bridge |
+| Analytics | Outcome ingestion and measurement API (mock producers) | — |
+
+No connector has been run against a real vendor account, so none is above *sandbox integrated*. AWS: Terraform for private regional EKS, PostgreSQL, MSK Serverless, KMS, Secrets Manager and immutable S3 audit storage, plus Helm workloads; not applied to any account. Configure credentials server-side in an approved vault. See [AWS deployment](infrastructure/aws/README.md) and the [operator runbook](delivery/RUNBOOK.md).
 
 ## Verify
 
@@ -102,7 +107,7 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm test --prefix apps/growth-c
 | Path | Purpose |
 |---|---|
 | `src/growth/enterprise/` | Regional typed core, planners and domain assessments, deterministic gateway, explanations, outcomes and measurement, normalized state, worker, sandbox, budgets and audit archive |
-| `src/growth/connectors/` | Vendor adapters, credential templates and tenant identity resolution |
+| `src/growth/connectors/` | Connector contract and catalog, allow-listed vendor adapters, tenant composition and identity resolution |
 | `src/growth/engine.py`, `agents.py`, `policy.py` | Compatible v1 recovery workflow and experiment reporting |
 | `src/growth/auth.py`, `observability.py`, `broker.py` | Verified claims, redacted tracing and TLS/IAM clients |
 | `apps/growth-console/` | Responsive TypeScript operator console (`app/components`, `app/lib`) |
@@ -111,4 +116,4 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm test --prefix apps/growth-c
 | `deployment/helm/`, `infrastructure/aws/` | Regional deployment foundation |
 | `tests/`, `delivery/` | Verification, operating procedures and acceptance evidence |
 
-The supplied [PRD](PRD.md), [architecture](ARCHITECTURE.md), [data model](DATA_MODEL.md), [implementation plan](IMPLEMENTATION_PLAN.md) and [repository guidance](AGENTS.md) remain design context. [ADR-008](architecture/adr/008-regional-enterprise-core.md) and [ADR-009](architecture/adr/009-explanations-and-outcome-measurement.md) describe this implementation and its production boundaries.
+The supplied [PRD](PRD.md), [architecture](ARCHITECTURE.md), [data model](DATA_MODEL.md), [implementation plan](IMPLEMENTATION_PLAN.md) and [repository guidance](AGENTS.md) remain design context. [ADR-008](architecture/adr/008-regional-enterprise-core.md), [ADR-009](architecture/adr/009-explanations-and-outcome-measurement.md) and [ADR-010](architecture/adr/010-connector-contract.md) describe this implementation and its production boundaries.

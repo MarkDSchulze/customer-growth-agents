@@ -65,3 +65,15 @@ Migration 002 adds normalized v2 tables/RLS and leaves v1 data/contracts intact.
 **Read measurement correctly.** `GET /v2/measurement` labels each experiment `not_randomized`, `insufficient_sample` or `experimental_estimate`. Report incremental contribution margin only for `experimental_estimate` (randomized, at least 100 customers per arm, all 72-hour windows complete). Attributed revenue is never incremental revenue. Service recovery is never withheld, so it has no control group by design.
 
 **Migration 003** adds `enterprise_outcome` with forced RLS and is idempotent (`scripts/migrate.py` records version 3). Rollback is application rollback; keep the table and its audit records.
+
+## Version 0.4 integrations
+
+**Discover capabilities.** Console → Integrations, or `GET /v2/connectors/catalog`: every connector's contract, maturity, configured state and prohibited operations. A connector shown as *sandbox integrated* has not been validated against a real account.
+
+**Connector outage.** Any provider failure resolves context as unavailable and actions are suppressed with `SOURCE_UNAVAILABLE`; nothing is sent. Check provider health and credentials, then let new signals or a replay re-evaluate. Guard refusals (`OPERATION_NOT_ALLOWED`, `OPERATION_WRITE_NOT_ENABLED`, `OPERATION_BODY_DENIED`) indicate a code or configuration defect and must not be bypassed.
+
+**Journey Optimizer.** An action stuck in review with `STATUS_UNKNOWN` means the evidence lookup could not confirm whether the event was received. Do not resend manually. Confirm in the step-event dataset, restore the lookup, then **Reconcile and replay**. Delivery evidence (`GET /v2/workflows/{id}/delivery`) is audited as `action.delivery`.
+
+**Reporting.** `GET /v2/advertising/performance` is read-only and audited as `connector.read`. Restatements within attribution windows are normal; compare like-for-like windows and never mix currencies.
+
+**Model runtime.** Foundry failures fall back to deterministic advice (`deterministic-fallback-v3` in agent model versions). A sustained fallback rate indicates quota, auth or region problems; decisions remain governed either way.

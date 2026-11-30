@@ -48,7 +48,7 @@ class TokenProvider:
     def __init__(self, fetch: Callable[[], tuple[str, float]]):
         self._fetch = fetch
         self._lock = threading.Lock()
-        self._token = ""
+        self._token: str | None = None
         self._expires = 0.0
 
     @classmethod
@@ -57,9 +57,9 @@ class TokenProvider:
 
     def token(self) -> str:
         with self._lock:
-            if not self._token or time.monotonic() > self._expires - 60:
-                self._token, lifetime = self._fetch()
-                self._expires = time.monotonic() + lifetime
+            if self._token is None or time.monotonic() > self._expires - 60:
+                token, lifetime = self._fetch()
+                self._token, self._expires = token, time.monotonic() + lifetime
             return self._token
 
 
