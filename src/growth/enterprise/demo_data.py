@@ -369,7 +369,8 @@ STORIES: list[Story] = [
     Story(
         "C3",
         "Audience build: member with an open critical case",
-        "Advertising is suppressed for a member whose critical service case is still open.",
+        "Paid media activation is suppressed for a member whose critical service case is "
+        "still open.",
         "ben-carter",
         "Ben Carter",
         "Loyal",

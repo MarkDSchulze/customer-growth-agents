@@ -36,7 +36,7 @@ SIGNALS: dict[str, SignalInfo] = {
     "audience_requested": {
         "title": "Audience activation request",
         "stage": "Awareness and acquisition",
-        "origin": "Advertising",
+        "origin": "Marketing",
         "opportunity": "A customer may be added to an approved paid-media audience.",
         "outcome": "Qualified acquisition or conversion from the audience.",
     },

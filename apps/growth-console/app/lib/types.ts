@@ -1,4 +1,4 @@
-export type DomainName = 'Marketing' | 'Advertising' | 'Sales' | 'Commerce' | 'Service';
+export type DomainName = 'Marketing' | 'Sales' | 'Commerce' | 'Service';
 
 export type Reason = {code: string; category: string; explanation: string};
 

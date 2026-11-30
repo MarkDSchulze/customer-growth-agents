@@ -1,8 +1,8 @@
 # Growth OS
 
-**Enterprise AI Growth & Customer Experience Platform** — *Five domains. Coordinated intelligence. Governed execution.*
+**Enterprise AI Growth & Customer Experience Platform** — *Rules you can trust. Reasoning that scales. People in control.*
 
-Growth OS is a vendor-neutral intelligence, decisioning and orchestration layer that sits above an enterprise's existing CRM, CDP, marketing, advertising, commerce and service platforms. Five domain agents (**Marketing, Advertising, Sales, Commerce, Service**) assess each customer signal together; deterministic rules decide what is allowed; durable workflows coordinate execution; people approve what matters. Systems of record stay authoritative.
+Growth OS is a vendor-neutral intelligence, decisioning and orchestration layer that sits above an enterprise's existing CRM, CDP, marketing, advertising, commerce and service platforms. Four domain agents (**Marketing** including paid media, **Sales, Commerce, Service**) assess each customer signal together; deterministic rules decide what is allowed; durable workflows coordinate execution; people approve what matters. Systems of record stay authoritative.
 
 Version 0.5 is a demonstration release candidate: a deterministic synthetic enterprise (Summit & Pine) with fourteen named customer stories and a measured experiment cohort, one-command reset, all six lifecycle stages, distinct functional workspaces for each domain, and Docker-based durable-stack and infrastructure verification. Version 0.4 added a vendor-neutral connector contract and integrations (Journey Optimizer, Google Ads, Meta, LinkedIn, Microsoft Foundry, Dynamics 365, ERP bridge). Version 0.3 added domain-specific assessments, plain-language decision explanations, outcome capture and honest experiment measurement, nine cross-domain customer stories and a rebuilt operator console. The implementation is runnable and tested with synthetic data; account-specific sandbox acceptance, production load, recovery and business approvals remain release gates. See [implementation status](delivery/IMPLEMENTATION_STATUS.md) and [release notes](delivery/RELEASE_NOTES.md).
 
@@ -12,7 +12,7 @@ Version 0.5 is a demonstration release candidate: a deterministic synthetic ente
 
 1. A signal arrives (cart abandoned, lead submitted, audience requested, product interest, order fulfilled, service risk, case resolved) and is deduplicated.
 2. Identity, purpose and context are resolved from systems of record (synthetic fixtures locally).
-3. Service and Commerce assess constraints first; Sales, Marketing and Advertising propose within them.
+3. Service and Commerce assess constraints first; Sales and Marketing propose within them.
 4. Each candidate gets deterministic eligibility, reason codes and positive rationale; optional model advice is bounded and never authorizes anything.
 5. Customers are assigned to treatment or control; tenant policy may require human approval.
 6. Immediately before execution the policy gateway rechecks everything; only typed tools with fixed payloads and stable idempotency keys reach an adapter.
@@ -41,13 +41,13 @@ Docker helpers: `make docker-start` starts a daemon where only the binaries are 
 |---|---|
 | Cart abandoned | Approved Marketing journey and Commerce recommendation |
 | Lead submitted | Qualified Sales follow-up task and approved nurture journey |
-| Audience requested | Approved Advertising audience membership; human approval required by default |
+| Audience requested | Marketing: approved paid-media audience membership; human approval required by default |
 | Product interest | Eligible Commerce recommendation and qualified Sales task |
 | Service risk | Internal Service recovery task; severe cases suppress promotion |
 | Order fulfilled | Approved onboarding journey; a delayed fulfillment instead creates a proactive Service task and holds promotion |
 | Case resolved | Service follow-up and approved retention journey |
 
-Service and Commerce assess constraints before the other planners. Each agent records deterministic findings (for example "Critical service case open", "Priority A lead", "No eligible product"), and every workflow carries a business explanation: the opportunity, participating domains, recommendation, why it was eligible or suppressed, whether approval was needed, the receipt and the next step. Optional model advice receives bounded boolean/numeric facts and produces schema-validated recommendations; deterministic policy controls every tool. No model grants eligibility, modifies budgets, sets prices, invents discounts or sends free-form messages. Advertising budget drafts are descriptive and have no execution endpoint.
+Service and Commerce assess constraints before the other planners. Each agent records deterministic findings (for example "Critical service case open", "Priority A lead", "No eligible product"), and every workflow carries a business explanation: the opportunity, participating domains, recommendation, why it was eligible or suppressed, whether approval was needed, the receipt and the next step. Optional model advice receives bounded boolean/numeric facts and produces schema-validated recommendations; deterministic policy controls every tool. No model grants eligibility, modifies budgets, sets prices, invents discounts or sends free-form messages. Paid-media budget drafts are descriptive and have no execution endpoint.
 
 Before effects, the gateway rechecks current identity version, purpose, consent, severe service cases, orders, inventory, entitlements, price freshness, contact frequency, policy version, approval and tenant/global switches. Ambiguous acknowledgements reconcile authoritative receipts. Audit chains, idempotency keys, transactional outbox and stable Temporal workflow generations survive retries and replay.
 
@@ -56,7 +56,7 @@ Before effects, the gateway rechecks current identity version, purpose, consent,
 | View | Answers |
 |---|---|
 | Overview | What is Growth OS doing, across which domains, with what protections and outcomes? |
-| Marketing · Advertising · Sales · Commerce · Service | What did this domain recommend, what was executed or suppressed and why, which controls apply, which outcomes are measured? |
+| Marketing (incl. paid media) · Sales · Commerce · Service | What did this domain recommend, what was executed or suppressed and why, which controls apply, which outcomes are measured? |
 | Workflows | For any signal: origin, domains, decision, policy reasons, approval, receipt, audit trace; approve, reject, cancel, replay |
 | Customers | One customer's signals, decisions, outcomes and experiment assignments over time |
 | Governance | Kill switch, tenant policy, pending approvals, suppression reasons, gateway checks, audit export |

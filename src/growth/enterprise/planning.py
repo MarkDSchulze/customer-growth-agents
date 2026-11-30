@@ -5,7 +5,7 @@ from typing import Literal, Protocol
 
 from growth.db import now
 from growth.enterprise.contracts import (
-    TOOLS,
+    DOMAIN_TOOLS,
     Advice,
     Candidate,
     CustomerContext,
@@ -14,7 +14,7 @@ from growth.enterprise.contracts import (
 )
 from growth.enterprise.storage import aware
 
-DOMAINS: tuple[Domain, ...] = ("Service", "Commerce", "Sales", "Marketing", "Advertising")
+DOMAINS: tuple[Domain, ...] = ("Service", "Commerce", "Sales", "Marketing")
 
 
 ASSESSMENTS = ThreadPoolExecutor(max_workers=16, thread_name_prefix="growth-agent")
@@ -58,12 +58,10 @@ class DeterministicGateway:
         elif domain == "Sales":
             priority = 0 if severe else lead_score(fact("leadFit", 0), fact("engagement", 0))
             evidence = ["lead_fit", "engagement"]
-        elif domain == "Marketing":
-            priority = 0 if severe or not fact("emailConsent", False) else fact("engagement", 0)
+        else:  # Marketing: owned channels (email consent) and paid media (advertising consent)
+            consented = fact("emailConsent", False) or fact("advertisingConsent", False)
+            priority = 0 if severe or not consented else fact("engagement", 0)
             evidence = ["consent", "engagement", "service"]
-        else:
-            priority = 0 if severe or not fact("advertisingConsent", False) else 60
-            evidence = ["consent", "service"]
         return Advice(
             domain=domain, priority=priority, confidence=1, evidence=evidence
         ), "deterministic-v3"
@@ -71,10 +69,15 @@ class DeterministicGateway:
 
 # Signals each domain acts on with its governed tool; other domains contribute context only.
 ACTS_ON: dict[Domain, set[str]] = {
-    "Marketing": {"cart_abandoned", "lead_submitted", "case_resolved", "order_fulfilled"},
+    "Marketing": {
+        "cart_abandoned",
+        "lead_submitted",
+        "case_resolved",
+        "order_fulfilled",
+        "audience_requested",
+    },
     "Sales": {"lead_submitted", "product_interest"},
     "Commerce": {"product_interest", "cart_abandoned"},
-    "Advertising": {"audience_requested"},
     "Service": {"service_risk", "case_resolved", "order_fulfilled"},
 }
 
@@ -107,16 +110,13 @@ def findings(domain: Domain, context: CustomerContext) -> list[str]:
             *(["SELLER_TASK_EXISTS"] if context.sellerTaskExists else []),
             *(["OPEN_OPPORTUNITY"] if context.openOpportunity else []),
         ]
-    if domain == "Marketing":
-        return [
-            "EMAIL_CONSENT_GRANTED" if context.emailConsent else "CONSENT_DENIED",
-            "ENGAGEMENT_HIGH" if context.engagement >= 60 else "ENGAGEMENT_LOW",
-            *(["PROMOTION_SUPPRESSED_BY_SERVICE"] if context.severeCase else []),
-        ]
+    # Marketing covers owned channels and paid media audiences.
     return [
+        "EMAIL_CONSENT_GRANTED" if context.emailConsent else "CONSENT_DENIED",
         "ADVERTISING_CONSENT_GRANTED"
         if context.advertisingConsent
         else "ADVERTISING_CONSENT_DENIED",
+        "ENGAGEMENT_HIGH" if context.engagement >= 60 else "ENGAGEMENT_LOW",
         *(["PROMOTION_SUPPRESSED_BY_SERVICE"] if context.severeCase else []),
     ]
 
@@ -178,7 +178,7 @@ def build(
             "dependencies": [] if domain in ("Service", "Commerce") else ["Service", "Commerce"],
         }
 
-    # Shared assessment stage precedes the three growth planners, with bounded parallelism.
+    # Shared assessment stage precedes the growth planners, with bounded parallelism.
     agents: list[dict[str, object]] = []
     if assess:
         assessments = list(ASSESSMENTS.map(reason, DOMAINS[:2]))
@@ -193,6 +193,7 @@ def build(
         parameters: dict[str, str],
         extra: list[str],
         rationale: list[str] | None = None,
+        tool: str | None = None,
     ) -> None:
         denied = base_denials + extra
         if domain not in tenant.allowedDomains:
@@ -200,7 +201,7 @@ def build(
         candidates.append(
             Candidate(
                 domain=domain,
-                tool=TOOLS[domain],
+                tool=tool or DOMAIN_TOOLS[domain][0],
                 score=score,
                 parameters=parameters,
                 reasonCodes=denied or ["ELIGIBLE"],
@@ -262,11 +263,12 @@ def build(
         )
     if signal == "audience_requested":
         add(
-            "Advertising",
+            "Marketing",
             65,
             {"audienceRef": context.audienceRef},
             promotional + ([] if context.advertisingConsent else ["ADVERTISING_CONSENT_DENIED"]),
             ["ADVERTISING_CONSENT_GRANTED", "APPROVED_AUDIENCE_DEFINITION", "NO_SPEND_AUTHORITY"],
+            tool="activate_approved_audience",
         )
     if signal == "order_fulfilled":
         # Fulfillment state from the order system decides between onboarding and recovery.

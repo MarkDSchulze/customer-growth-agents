@@ -115,11 +115,11 @@ def test_api_full_portfolio_approval_and_export(enterprise):
         assert cart["cohorts"]["treatment"]["attributedRevenueByCurrency"] == {"USD": 129.0}
         assert "not incremental" in report["disclaimer"]
         assert metrics["domains"]["Service"]["actions"]["ACCEPTED"] == 4
-        assert metrics["domains"]["Advertising"]["suppressions"] == {
-            "ADVERTISING_CONSENT_DENIED": 1,
-            "OPEN_CRITICAL_CASE": 1,
-        }
-        assert metrics["domains"]["Marketing"]["suppressions"]["OPEN_CRITICAL_CASE"] == 1
+        # Paid media audiences are part of Marketing (ADR 0007).
+        assert "Advertising" not in metrics["domains"]
+        marketing = metrics["domains"]["Marketing"]["suppressions"]
+        assert marketing["ADVERTISING_CONSENT_DENIED"] == 1
+        assert marketing["OPEN_CRITICAL_CASE"] == 2
         # Re-running the demo is deduplicated at the aggregate: no new workflows or actions.
         assert client.post("/v2/simulation/demo").status_code == 200
         again = client.get("/v2/operations").json()

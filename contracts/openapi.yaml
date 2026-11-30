@@ -630,7 +630,6 @@ components:
           items:
             enum:
             - Marketing
-            - Advertising
             - Sales
             - Commerce
             - Service
@@ -691,12 +690,22 @@ components:
           items:
             enum:
             - Marketing
-            - Advertising
             - Sales
             - Commerce
             - Service
             type: string
           title: Requireapproval
+          type: array
+        requireApprovalTools:
+          items:
+            enum:
+            - trigger_approved_journey
+            - create_seller_task
+            - activate_approved_audience
+            - publish_product_recommendation
+            - create_service_recovery_task
+            type: string
+          title: Requireapprovaltools
           type: array
         signalsPerMinute:
           default: 1000
@@ -749,7 +758,7 @@ components:
       type: http
 info:
   title: Customer Growth Agents
-  version: 1.0.0
+  version: 2.0.0
 openapi: 3.1.0
 paths:
   /healthz:

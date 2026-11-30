@@ -564,7 +564,7 @@ def routes(
                 "workflows": counts,
                 "domains": {
                     d: {"actions": by_domain.get(d, {}), "suppressions": domain_reasons.get(d, {})}
-                    for d in ("Marketing", "Advertising", "Sales", "Commerce", "Service")
+                    for d in ("Marketing", "Sales", "Commerce", "Service")
                 },
                 "signals": signals,
                 # Distinct accepted event IDs that joined an existing workflow (no new actions).

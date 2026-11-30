@@ -149,7 +149,7 @@ export default function Home() {
           {view === 'Recovery v1' && <LegacyRecovery api={api} tenantId={data.legacy?.tenantId ?? 'tenant-demo'} onError={onError}/>}
         </>}
         <footer className="page-footer"><span>Synthetic reference implementation · No live customer contact, spend or pricing changes</span>
-          <span>Growth OS v0.5.0</span></footer>
+          <span>Growth OS v0.6.0</span></footer>
       </main>
     </div>
   </div>;

@@ -1,4 +1,4 @@
-import {Megaphone, MessageCircle, ShoppingBag, Target, Users, type LucideIcon} from 'lucide-react';
+import {Megaphone, MessageCircle, ShoppingBag, Users, type LucideIcon} from 'lucide-react';
 import type {DomainName} from './types';
 
 export type DomainInfo = {
@@ -19,23 +19,15 @@ export type DomainInfo = {
 export const DOMAINS: DomainInfo[] = [
   {
     name: 'Marketing', icon: Megaphone, color: 'violet',
-    mission: 'Develops demand, nurtures prospects and retains customers through approved lifecycle journeys.',
-    signals: ['cart_abandoned', 'lead_submitted', 'case_resolved', 'order_fulfilled'],
-    tool: 'trigger_approved_journey', toolLabel: 'Approved journeys: cart recovery, lead nurture, service retention',
-    purposes: ['cart_recovery', 'lead_qualification', 'service_recovery', 'commerce_personalization'],
-    controls: ['Email consent', 'Critical service case suppression', 'Contact-frequency cap', 'Approved journey templates only'],
-    outcomes: ['Cart recovery', 'Lead conversion', 'Retention'],
-    limits: ['No free-form or live outbound messaging', 'Campaign planning is roadmap'],
-  },
-  {
-    name: 'Advertising', icon: Target, color: 'orange',
-    mission: 'Qualifies paid-media audiences under dedicated advertising consent and human approval.',
-    signals: ['audience_requested'],
-    tool: 'activate_approved_audience', toolLabel: 'Approved audience membership',
-    purposes: ['audience_activation'],
-    controls: ['Dedicated advertising consent', 'Human approval (default)', 'Critical service case suppression', 'No spend endpoint'],
-    outcomes: ['Qualified acquisition', 'Audience conversion'],
-    limits: ['Budget drafts are descriptive only', 'No autonomous spend or bid changes', 'Native platform activation requires an approved bridge'],
+    mission: 'Develops demand across owned and paid channels: approved lifecycle journeys and consented paid-media audiences.',
+    signals: ['cart_abandoned', 'lead_submitted', 'case_resolved', 'order_fulfilled', 'audience_requested'],
+    tool: 'trigger_approved_journey', toolLabel: 'Approved journeys (cart recovery, lead nurture, service retention) and approved paid-media audience membership',
+    purposes: ['cart_recovery', 'lead_qualification', 'service_recovery', 'commerce_personalization', 'audience_activation'],
+    controls: ['Email consent', 'Dedicated advertising consent for paid media', 'Critical service case suppression', 'Contact-frequency cap',
+      'Approved journey templates only', 'Human approval for audience activation (default)', 'No spend endpoint'],
+    outcomes: ['Cart recovery', 'Lead conversion', 'Retention', 'Qualified acquisition'],
+    limits: ['No free-form or live outbound messaging', 'Campaign planning is roadmap', 'Budget drafts are descriptive only',
+      'No autonomous spend or bid changes', 'Native ad-platform activation requires an approved bridge'],
   },
   {
     name: 'Sales', icon: Users, color: 'blue',

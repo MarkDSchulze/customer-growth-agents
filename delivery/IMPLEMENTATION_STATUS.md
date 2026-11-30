@@ -1,4 +1,4 @@
-# Implementation status — 2026-11-30 (v0.5.0 demonstration release candidate)
+# Implementation status — 2026-11-30 (v0.6.0: four domains, paid media in Marketing; see ADR-011)
 
 Growth OS is a runnable, synthetic-data reference implementation of a governed five-domain growth platform. It is not production-certified. This file separates what was executed from what still needs external validation.
 
@@ -6,14 +6,14 @@ Growth OS is a runnable, synthetic-data reference implementation of a governed f
 
 | Area | What works | Evidence |
 |---|---|---|
-| Five domains | Marketing journeys, Advertising audience (human approval), Sales tasks with Priority A/B/C and routing, Commerce recommendations with order/inventory/price checks, Service recovery tasks; domain-specific deterministic assessments | `tests/enterprise/test_workflows.py`, `test_scenarios.py` |
+| Four domains (ADR-011) | Marketing journeys and paid-media audiences (audience activation needs human approval), Sales tasks with Priority A/B/C and routing, Commerce recommendations with order/inventory/price checks, Service recovery tasks; domain-specific deterministic assessments | `tests/enterprise/test_workflows.py`, `test_scenarios.py` |
 | Cross-domain decisions | Service suppresses promotion everywhere; Commerce informs Marketing; product interest informs Commerce and Sales; lead informs Sales and Marketing; case resolution re-enables retention only after the service system confirms recovery | Demo stories A–I, API journey test, browser flagship test |
 | Policy gateway | Execution-time recheck of tenant, region, identity version, purpose, consent, critical case, orders, inventory, price, entitlement, frequency, approval, policy version, kill switches, tool allow-list; fail-closed on unknown or stale context | Revalidation, isolation and kill-switch tests |
 | Reliability | Event and aggregate deduplication, stable action keys, transactional outbox, bounded retries, lost-ack and unknown-status reconciliation, replay without duplicate receipts, crash recovery | Fault and concurrency tests |
 | Explanations | Every workflow view explains opportunity, lifecycle stage, participating domains, recommendations, reasons, approval, receipts and next step; all demo reason codes have catalog explanations | `test_scenarios.py` |
 | Measurement | Outcome capture (idempotent, conflict-detecting, purpose-scoped); experiment report with evidence levels; incremental margin only for mature randomized samples | Outcome and measurement tests |
 | PostgreSQL | Migrations 001–003 idempotent; forced RLS on outcomes; NOSUPERUSER app role sees zero cross-tenant rows; demo results identical to SQLite | Manual run against PostgreSQL 16 (2026-11-29) |
-| Console | Overview, five domain workspaces, workflows + detail + trace, customer journeys, governance (approve/reject, kill switch, suppressions), measurement, integrations, audit, v1 recovery | 4 Playwright tests incl. axe WCAG 2.2 AA and 390px mobile |
+| Console | Overview, four domain workspaces, workflows + detail + trace, customer journeys, governance (approve/reject, kill switch, suppressions), measurement, integrations, audit, v1 recovery | 4 Playwright tests incl. axe WCAG 2.2 AA and 390px mobile |
 | Compatibility | v1 cart recovery API, events, experiment report and console view | Original v1 tests unchanged and passing |
 
 Executed commands and results are recorded in [RELEASE_NOTES.md](RELEASE_NOTES.md) and the final handoff.
@@ -25,7 +25,7 @@ Executed commands and results are recorded in [RELEASE_NOTES.md](RELEASE_NOTES.m
 | Deterministic synthetic enterprise (Summit & Pine) | Complete | 14 named stories, catalog, accounts, cases, campaigns, 240-customer cohort; `test_demo_policy_cohort_reset_and_deterministic_reseed` |
 | Reset and reseed | Complete | `make demo-reset` verified on SQLite (tests) and on the Docker PostgreSQL/Kafka/Temporal stack (identical decisions, fresh workflow IDs, audit kept) |
 | Lifecycle coverage | All six stages | New `order_fulfilled` signal (fulfillment and onboarding) |
-| Domain workspaces | Distinct panels for all five domains | Browser tests and screenshots from a clean seed |
+| Domain workspaces | Distinct panels for all four domains (paid media inside Marketing) | Browser tests and screenshots from a clean seed |
 | Business model visibility | Overview counts rules, AI assessments, orchestration and people from real data | Browser test |
 | Durable stack | Verified in Docker | `make test-integration` 3 passed; smoke 256 workflows; load 100 workflows |
 | Infrastructure checks | Verified in Docker | `make infrastructure-docker`: Helm lint/template/invariants, Terraform fmt/init/validate |
@@ -47,7 +47,7 @@ No connector has been executed against a real vendor account; promotion requires
 ## Incomplete or partial
 
 - **CG-017 Sales**: qualification, duplicate-task check and routing rationale are implemented; the Salesforce Task upsert exists for sandboxes. Account-team assignment in the CRM (owner routing) is not implemented.
-- **CG-018 Advertising**: approved audience membership via the synthetic adapter or HTTP bridge, plus read-only Google Ads/Meta/LinkedIn reporting. Native audience activation and delivery evidence for audiences are not implemented.
+- **CG-018 Paid media (Marketing)**: approved audience membership via the synthetic adapter or HTTP bridge, plus read-only Google Ads/Meta/LinkedIn reporting. Native audience activation and delivery evidence for audiences are not implemented.
 - **Marketing**: three approved journey templates; campaign planning, journey design and content recommendation are roadmap.
 - **Ranking**: candidates are ordered by deterministic score; there is no optimization across competing actions or customer-level contact budgets beyond the frequency cap.
 - **Demo measurement**: the demo policy has a 30% holdout and the cart cohort yields real treatment/control data, but it is labelled *insufficient sample* (control under 100, open 72-hour windows). Cohort outcomes come from a seeded synthetic model. Incremental estimation is covered by tests, not by the demo.

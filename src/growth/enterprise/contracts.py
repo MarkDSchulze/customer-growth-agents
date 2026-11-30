@@ -15,7 +15,8 @@ Purpose = Literal[
     "commerce_personalization",
     "service_recovery",
 ]
-Domain = Literal["Marketing", "Advertising", "Sales", "Commerce", "Service"]
+# Four business domains (ADR 0007): Marketing owns owned channels and paid media audiences.
+Domain = Literal["Marketing", "Sales", "Commerce", "Service"]
 Tool = Literal[
     "trigger_approved_journey",
     "create_seller_task",
@@ -42,17 +43,23 @@ SIGNAL_PURPOSE: dict[str, Purpose] = {
     # Post-purchase onboarding is commerce personalization for consent and measurement.
     "order_fulfilled": "commerce_personalization",
 }
-TOOLS: dict[str, Tool] = {
-    "Marketing": "trigger_approved_journey",
-    "Sales": "create_seller_task",
-    "Advertising": "activate_approved_audience",
-    "Commerce": "publish_product_recommendation",
-    "Service": "create_service_recovery_task",
+DOMAIN_TOOLS: dict[str, tuple[Tool, ...]] = {
+    "Marketing": ("trigger_approved_journey", "activate_approved_audience"),
+    "Sales": ("create_seller_task",),
+    "Commerce": ("publish_product_recommendation",),
+    "Service": ("create_service_recovery_task",),
 }
+# Primary governed tool per domain (the first entry above).
+TOOLS: dict[str, Tool] = {domain: tools[0] for domain, tools in DOMAIN_TOOLS.items()}
 
 
 def approval_defaults() -> list[Domain]:
-    return ["Advertising"]
+    return []
+
+
+def approval_tool_defaults() -> list[Tool]:
+    # Paid media audience activation always waits for a person, whatever the domain policy.
+    return ["activate_approved_audience"]
 
 
 class TenantConfig(DTO):
@@ -69,7 +76,34 @@ class TenantConfig(DTO):
     actionsPerHour: int = Field(default=1000, ge=1, le=1000000)
     contactHours: int = Field(default=24, ge=1, le=720)
     requireApproval: list[Domain] = Field(default_factory=approval_defaults)
+    requireApprovalTools: list[Tool] = Field(default_factory=approval_tool_defaults)
     simulationEnabled: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _upgrade_advertising_domain(cls, data: Any) -> Any:
+        """Read pre-0.6 configs (ADR-011): Advertising is part of Marketing.
+
+        A stored Advertising approval requirement becomes an approval requirement on the
+        paid-media audience tool, so no tenant loses a human-approval control on upgrade.
+        """
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        if "Advertising" in (data.get("allowedDomains") or []):
+            data["allowedDomains"] = [d for d in data["allowedDomains"] if d != "Advertising"]
+            if "Marketing" not in data["allowedDomains"]:
+                data["allowedDomains"].append("Marketing")
+        if "Advertising" in (data.get("requireApproval") or []):
+            data["requireApproval"] = [d for d in data["requireApproval"] if d != "Advertising"]
+            tools = list(data.get("requireApprovalTools") or approval_tool_defaults())
+            if "activate_approved_audience" not in tools:
+                tools.append("activate_approved_audience")
+            data["requireApprovalTools"] = tools
+        return data
+
+    def needs_approval(self, domain: str, tool: str) -> bool:
+        return domain in self.requireApproval or tool in self.requireApprovalTools
 
 
 class Product(DTO):

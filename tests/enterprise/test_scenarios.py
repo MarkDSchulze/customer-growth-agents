@@ -71,7 +71,6 @@ def test_eligible_customer_explanation_is_business_readable(enterprise):
     assert all(a["decision"] == "executed" and a["evidence"] for a in explanation["actions"])
     assert {a["domain"] for a in explanation["assessments"]} == {
         "Marketing",
-        "Advertising",
         "Sales",
         "Commerce",
         "Service",
@@ -170,7 +169,7 @@ def test_strategic_lead_routing_and_priority(enterprise):
     assert sales["rationale"][:2] == ["PRIORITY_A", "ROUTE_STRATEGIC_ACCOUNT_TEAM"]
     assert sales["parameters"] == {"taskType": "qualified-follow-up"}
     advice = {a["domain"]: a["advice"]["priority"] for a in w["decision"]["agents"]}
-    assert advice["Sales"] == 93 and advice["Advertising"] == 60
+    assert advice["Sales"] == 93 and set(advice) == {"Service", "Commerce", "Sales", "Marketing"}
 
 
 def test_every_demo_reason_code_has_a_business_explanation(enterprise):
@@ -369,3 +368,25 @@ def test_demo_policy_cohort_reset_and_deterministic_reseed(tmp_path):
     assert not {r["workflowId"] for r in second} & {r["workflowId"] for r in first}
     audit = [r["operation"] for r in core.audit_export(identity())]
     assert "simulation.reset" in audit  # the audit chain survives the reset
+
+
+def test_pre_0_6_tenant_config_upgrades_advertising_to_marketing():
+    from growth.enterprise.contracts import TenantConfig
+
+    old = TenantConfig.model_validate(
+        {
+            "tenantId": "tenant-old",
+            "region": "us-east-1",
+            "allowedDomains": ["Marketing", "Advertising", "Sales"],
+            "requireApproval": ["Advertising"],
+            "requireApprovalTools": [],
+        }
+    )
+    assert old.allowedDomains == ["Marketing", "Sales"]
+    assert old.requireApproval == []
+    assert old.needs_approval("Marketing", "activate_approved_audience")
+    assert not old.needs_approval("Marketing", "trigger_approved_journey")
+    only_ads = TenantConfig.model_validate(
+        {"tenantId": "t", "region": "us-east-1", "allowedDomains": ["Advertising"]}
+    )
+    assert only_ads.allowedDomains == ["Marketing"]

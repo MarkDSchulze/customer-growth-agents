@@ -44,7 +44,7 @@ Assignments use SHA-256 over tenant/customer/experiment and remain stable on rep
 
 ## Version 0.2 regional workflows
 
-Open Enterprise workflows for the all-domain demo, agent reports and human Advertising approval. `/v2/workflows` uses cursor pagination; `/v2/operations` reports operational counts. The regional worker queue is `growth-enterprise-v2-<region>` with Temporal ID `enterprise-<region>-<workflowId>-<generation>`. `docker compose logs --tail 100 enterprise-worker sandbox` diagnoses its synthetic bridge. The original workers continue to serve v1.
+Open Enterprise workflows for the all-domain demo, agent reports and human approval of paid-media audience activation (Marketing). `/v2/workflows` uses cursor pagination; `/v2/operations` reports operational counts. The regional worker queue is `growth-enterprise-v2-<region>` with Temporal ID `enterprise-<region>-<workflowId>-<generation>`. `docker compose logs --tail 100 enterprise-worker sandbox` diagnoses its synthetic bridge. The original workers continue to serve v1.
 
 Provision policy through platform-admin `PUT /v2/tenants`. Tenant/global switches, allowed domains/purposes, minute ingestion quota, hourly action reservations, pending workflow limit and contact caps are enforced server-side. Increasing limits requires a new policy version. Policy, identity, consent, order or source changes invalidate stale eligibility before effects. Human approvals bind the plan hash/version and expire; verified workload identities and the requestor cannot approve their own plans.
 

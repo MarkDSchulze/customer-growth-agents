@@ -58,7 +58,7 @@ export function Integrations({data, api, onError}: {data: Workspace; api: Api; o
         <dt>Live customer actions</dt><dd>Disabled</dd>
         <dt>Adapter</dt><dd>{data.tenant?.simulationEnabled ? 'Configured connectors, else the synthetic simulation adapter' : 'Dry run: actions are recorded, not executed'}</dd>
         <dt>Workflow runtime</dt><dd>{data.tenant?.execution === 'inline' ? 'Inline (developer runner)' : 'Durable Temporal workflows with transactional outbox'}</dd>
-        <dt>Advertising</dt><dd>Read-only reporting; no spend, bid, budget or targeting endpoint exists</dd>
+        <dt>Paid media (Marketing)</dt><dd>Read-only reporting; no spend, bid, budget or targeting endpoint exists</dd>
         <dt>With every provider disabled</dt><dd>The core product runs on synthetic fixtures and adapters</dd>
       </dl>
     </Panel>

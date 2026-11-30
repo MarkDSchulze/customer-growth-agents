@@ -25,7 +25,7 @@ def run(core, kind="lead_submitted"):
     [
         ("cart_abandoned", {"Marketing", "Commerce"}),
         ("lead_submitted", {"Marketing", "Sales"}),
-        ("audience_requested", {"Advertising"}),
+        ("audience_requested", {"Marketing"}),
         ("product_interest", {"Commerce", "Sales"}),
         ("service_risk", {"Service"}),
         ("case_resolved", {"Marketing", "Service"}),
@@ -39,7 +39,7 @@ def test_every_domain_executes_governed_workflow(enterprise, kind, domains):
         workflow = enterprise.execute("tenant-demo", wid)
     assert {a["domain"] for a in workflow["actions"]} == domains
     assert all(a["state"] == "ACCEPTED" for a in workflow["actions"])
-    assert len(workflow["decision"]["agents"]) == 5
+    assert len(workflow["decision"]["agents"]) == 4
     assert workflow["state"] == "COMPLETED"
 
 

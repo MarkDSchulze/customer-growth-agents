@@ -4,7 +4,7 @@ import type {AdPerformance} from '../lib/types';
 import type {DomainInfo} from '../lib/domains';
 import {label, money, percent} from '../lib/format';
 import {Badge, Empty, Metric, Panel, StateBadge} from './ui';
-import {AdvertisingFocus, CommerceFocus, MarketingFocus, SalesFocus, ServiceFocus} from './DomainPanels';
+import {CommerceFocus, MarketingFocus, PaidMediaFocus, SalesFocus, ServiceFocus} from './DomainPanels';
 import {BarList} from './charts';
 import {nameOf} from '../lib/people';
 
@@ -130,8 +130,7 @@ export function DomainView({info, data, api, open}: {info: DomainInfo; data: Wor
       <Metric name="Suppressed" value={counts.SUPPRESSED ?? 0} detail="Blocked by policy for the customer" tone="amber"/>
       <Metric name="Withheld" value={(counts.HOLDOUT ?? 0) + (counts.DRY_RUN ?? 0)} detail="Control group or dry run"/>
     </section>
-    {info.name === 'Marketing' && <MarketingFocus data={data}/>}
-    {info.name === 'Advertising' && <AdvertisingFocus data={data} open={open}/>}
+    {info.name === 'Marketing' && <><MarketingFocus data={data}/><PaidMediaFocus data={data} open={open}/></>}
     {info.name === 'Sales' && <SalesFocus data={data} api={api} open={open}/>}
     {info.name === 'Commerce' && <CommerceFocus data={data} open={open}/>}
     {info.name === 'Service' && <ServiceFocus data={data} open={open}/>}
@@ -167,6 +166,6 @@ export function DomainView({info, data, api, open}: {info: DomainInfo; data: Wor
           <td><Badge tone={e.evidenceLevel === 'experimental_estimate' ? 'green' : 'amber'}>{label(e.evidenceLevel)}</Badge></td></tr>)}</tbody></table>
         : <Empty>No assigned customers yet for this domain&apos;s purposes.</Empty>}
     </Panel>
-    {info.name === 'Advertising' && <><MediaPerformance api={api} onEvidence={setEvidence}/><BudgetDraft api={api} evidence={evidence}/></>}
+    {info.name === 'Marketing' && <><MediaPerformance api={api} onEvidence={setEvidence}/><BudgetDraft api={api} evidence={evidence}/></>}
   </>;
 }

@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.6.0 — 2026-11-30 (breaking for v2 domain values; API 2.0.0)
+
+### Changed
+- **Four business domains** (ADR-011): Marketing now includes paid media. The Advertising domain is merged into Marketing; the Marketing agent assesses email and dedicated advertising consent together and acts on `audience_requested` with `activate_approved_audience`. Four agents assess each signal.
+- **Approval by tool:** `requireApprovalTools` (default `activate_approved_audience`) keeps human approval for paid-media audience activation without requiring it for every Marketing journey; `requireApproval` (by domain) defaults to empty. The gateway recheck validates the tool against the domain's tool set.
+- **Console:** Advertising workspace merged into Marketing (paid-media audience eligibility, read-only media reporting, descriptive budget draft); Overview shows four domains and the tagline *Rules you can trust · Reasoning that scales · People in control*.
+- OpenAPI 2.0.0 (`Advertising` removed from domain enums; `requireApprovalTools` added). Upgrade: run `make demo-reset`.
+- Film-production scripts under `video/` are excluded from the product lint.
+
+
 ## 0.5.0 — 2026-11-30 (demonstration release candidate; minor, additive)
 
 ### Added

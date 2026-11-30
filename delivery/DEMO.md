@@ -55,7 +55,7 @@ The **Run cross-domain demo** button on Overview seeds the same data without del
 
 1. **Enterprise overview**: the proposition, *How Growth OS decides* (rules, AI reasoning, orchestration, people, all counted from the data), domain cards, lifecycle coverage, outcomes, scenario library.
 2. **Marketing**: segments with consent and engagement, executed journeys by template, suppressions (consent, critical case, delayed fulfillment).
-3. **Advertising**: Spring Prospecting audience eligibility (1 of 3); *Load reporting* → ROAS by campaign with the broad retargeting campaign flagged below target; *Draft allocation* (descriptive, no spend authority).
+3. **Marketing · paid media** (same view, lower panels): Spring Prospecting audience eligibility (1 of 3); *Load reporting* → ROAS by campaign with the broad retargeting campaign flagged below target; *Draft allocation* (descriptive, no spend authority).
 4. **Sales**: lead and account board: scores, Priority A/B/C, routing, seller tasks, conversion.
 5. **Commerce**: catalog eligibility (the out-of-stock jacket is never recommended), cart recovery funnel for the cohort, named carts.
 6. **Service**: case queue: Daniel's critical case, promotions suppressed, recovery and retention.

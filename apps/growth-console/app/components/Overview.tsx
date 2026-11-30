@@ -39,9 +39,9 @@ export function Overview({data, busy, runDemo, open, navigate, openCustomer}: {
   return <>
     <section className="hero" aria-labelledby="hero-title">
       <div>
-        <p className="eyebrow">Five domains · Coordinated intelligence · Governed execution</p>
+        <p className="eyebrow">Rules you can trust · Reasoning that scales · People in control</p>
         <h2 id="hero-title">One growth operating layer above your existing systems</h2>
-        <p>Growth OS reads authorized context from CRM, CDP, commerce and service platforms, lets five domain agents
+        <p>Growth OS reads authorized context from CRM, CDP, commerce and service platforms, lets four domain agents
           assess each customer signal together, and executes only what deterministic policy allows. Systems of record
           stay authoritative; people approve what matters.</p>
       </div>
@@ -63,11 +63,11 @@ export function Overview({data, busy, runDemo, open, navigate, openCustomer}: {
             {' '}{suppressed} actions were suppressed to protect customers or the business.</p></article>
         <article className="pillar ai"><span className="kicker">AI agent reasoning</span>
           <strong>{assessments}</strong><h3>domain assessments</h3>
-          <p>Five specialist agents interpret each signal. Advice source: {advisor}. Advice is validated and can
+          <p>Four specialist agents interpret each signal. Advice source: {advisor}. Advice is validated and can
             never authorize an action.</p></article>
         <article className="pillar orchestration"><span className="kicker">Orchestration</span>
           <strong>{crossDomain}</strong><h3>of {flows.length} signals coordinated across domains</h3>
-          <p>Service and Commerce constraints shape Marketing, Sales and Advertising decisions in one durable workflow.</p></article>
+          <p>Service and Commerce constraints shape Marketing and Sales decisions in one durable workflow.</p></article>
         <article className="pillar people"><span className="kicker">People</span>
           <strong>{needsHuman + routed}</strong><h3>decisions and tasks for people</h3>
           <p>{needsHuman} required a human approval; {routed} seller and service tasks were routed with context attached.</p></article>
@@ -83,7 +83,7 @@ export function Overview({data, busy, runDemo, open, navigate, openCustomer}: {
       <Metric name="Customer protections" value={ops?.actions.SUPPRESSED ?? 0} detail="Actions suppressed by policy" tone="amber"/>
       <Metric name="Attributed revenue" value={money(revenue)} detail="Synthetic · attributed, not incremental"/>
     </section>
-    <Panel title="Five domains, one decision" subtitle="Each domain has its own job; they decide together">
+    <Panel title="Four domains, one decision" subtitle="Each domain has its own job; they decide together">
       <div className="domain-grid">{DOMAINS.map(d => {
         const counts = ops?.domains?.[d.name]?.actions ?? {};
         const Icon = d.icon;

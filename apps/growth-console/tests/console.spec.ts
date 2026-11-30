@@ -53,7 +53,7 @@ test('business stakeholder sees the proposition and the flagship service-aware j
   await expect(detail.getByRole('heading', {name: 'Abandoned cart · Daniel Okafor'})).toBeVisible();
   await expect(detail.getByRole('list', {name: 'Decision flow'}).getByText('Suppressed: open critical case')).toBeVisible();
   await expect(detail.getByText('Critical service case open')).toBeVisible();
-  await expect(detail.locator('.assessment')).toHaveCount(5);
+  await expect(detail.locator('.assessment')).toHaveCount(4);
   await page.screenshot({path: 'test-results/flagship-suppressed.png', fullPage: true});
   await detail.getByRole('button', {name: 'Customer journey'}).click();
   await expect(page.getByRole('heading', {name: 'Customer journeys'})).toBeVisible();
@@ -98,7 +98,7 @@ test('operator approves advertising, checks delivery, inspects trace and uses th
   await expect(page.getByRole('cell', {name: 'approval.decision'}).first()).toBeVisible();
 });
 
-test('five distinct domain workspaces, measurement honesty and integrations', async ({page}) => {
+test('four distinct domain workspaces, measurement honesty and integrations', async ({page}) => {
   await seeded(page);
   await nav(page, 'Marketing').click();
   await expect(page.getByRole('heading', {name: 'Segments and lifecycle engagement'})).toBeVisible();
@@ -106,9 +106,9 @@ test('five distinct domain workspaces, measurement honesty and integrations', as
   await accessible(page);
   await page.screenshot({path: 'test-results/marketing.png', fullPage: true});
 
-  await nav(page, 'Advertising').click();
+  // Paid media is part of Marketing (ADR 011): audiences, read-only reporting and budget drafts.
   await expect(page.getByText('1 of 3 members eligible · 2 excluded by policy')).toBeVisible();
-  await expect(page.getByRole('region', {name: 'Audience eligibility: Spring Prospecting'}).getByRole('cell', {name: 'Chloe Dubois', exact: true})).toBeVisible();
+  await expect(page.getByRole('region', {name: 'Paid media audience eligibility: Spring Prospecting'}).getByRole('cell', {name: 'Chloe Dubois', exact: true})).toBeVisible();
   await page.getByRole('button', {name: 'Load reporting'}).click();
   await expect(page.getByText('Synthetic reporting for development. Not real media performance.')).toBeVisible();
   await expect(page.getByRole('cell', {name: 'Display · Broad retargeting'})).toBeVisible();
@@ -116,7 +116,7 @@ test('five distinct domain workspaces, measurement honesty and integrations', as
   await page.getByRole('button', {name: 'Draft allocation'}).click();
   await expect(page.getByText('Execution supported: no.', {exact: false})).toBeVisible();
   await accessible(page);
-  await page.screenshot({path: 'test-results/advertising.png', fullPage: true});
+  await page.screenshot({path: 'test-results/marketing-paid-media.png', fullPage: true});
 
   await nav(page, 'Sales').click();
   await expect(page.getByRole('heading', {name: 'Lead and account board'})).toBeVisible();

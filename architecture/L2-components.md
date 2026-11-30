@@ -8,7 +8,7 @@ flowchart TD
   E --> K[Kafka local broker]
   K --> E
   E --> T[Temporal durable workflow]
-  T --> A[Marketing / Advertising / Sales / Commerce / Service planners]
+  T --> A[Marketing incl. paid media / Sales / Commerce / Service planners]
   A --> P[Deterministic policy and experiment assignment]
   P --> G[Execution gateway: recheck, approval, kill switch]
   G --> M[Typed mock context and journey adapters]

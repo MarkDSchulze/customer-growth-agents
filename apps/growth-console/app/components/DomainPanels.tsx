@@ -59,17 +59,17 @@ export function MarketingFocus({data}: {data: Workspace}) {
   </>;
 }
 
-export function AdvertisingFocus({data, open}: {data: Workspace; open: Open}) {
+export function PaidMediaFocus({data, open}: {data: Workspace; open: Open}) {
   const members = named(data).filter(w => w.signal === 'audience_requested');
-  const eligible = members.filter(w => stateOf(w, 'Advertising')?.state !== 'SUPPRESSED').length;
-  return <Panel title="Audience eligibility: Spring Prospecting" subtitle="Every member is checked for dedicated advertising consent and open service cases before activation">
+  const eligible = members.filter(w => stateOf(w, 'Marketing')?.state !== 'SUPPRESSED').length;
+  return <Panel title="Paid media audience eligibility: Spring Prospecting" subtitle="Every member is checked for dedicated advertising consent and open service cases before activation">
     {members.length ? <>
       <p className="headline">{eligible} of {members.length} members eligible · {members.length - eligible} excluded by policy</p>
       <table className="responsive"><thead><tr><th scope="col">Member</th><th scope="col">Segment</th><th scope="col">Decision</th>
         <th scope="col">Why</th><th scope="col"><span className="sr-only">Open</span></th></tr></thead>
         <tbody>{members.map(w => { const a = w.explanation.actions[0]; return <tr key={w.workflowId}>
           <td data-label="Member">{nameOf(data, w.customerRef)}</td><td data-label="Segment">{person(data, w.customerRef)?.segment ?? '—'}</td>
-          <td data-label="Decision"><StateBadge state={stateOf(w, 'Advertising')?.state ?? ''}/></td>
+          <td data-label="Decision"><StateBadge state={stateOf(w, 'Marketing')?.state ?? ''}/></td>
           <td data-label="Why">{a?.why[0]?.explanation ?? '—'}</td><td><Inspect data={data} w={w} open={open}/></td></tr>; })}</tbody></table>
     </> : <Empty>No audience requests yet.</Empty>}
   </Panel>;

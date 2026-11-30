@@ -12,8 +12,8 @@ from growth.contracts import Principal
 from growth.db import Tenant, now
 from growth.engine import DomainError
 from growth.enterprise.contracts import (
+    DOMAIN_TOOLS,
     SIGNAL_PURPOSE,
-    TOOLS,
     CustomerContext,
     Decision,
     Purpose,
@@ -371,7 +371,7 @@ class EnterpriseService:
                     else "HOLDOUT"
                     if (arm == "control" and candidate.domain != "Service")
                     else "AWAITING_APPROVAL"
-                    if (candidate.domain in config.requireApproval)
+                    if config.needs_approval(candidate.domain, candidate.tool)
                     else "PLANNED"
                 )
                 session.add(
@@ -448,7 +448,7 @@ class EnterpriseService:
             denied.append("POLICY_CHANGED")
         if w.purpose not in config.allowedPurposes or a.domain not in config.allowedDomains:
             denied.append("DOMAIN_OR_PURPOSE_DENIED")
-        if TOOLS.get(a.domain) != a.tool:
+        if a.tool not in DOMAIN_TOOLS.get(a.domain, ()):
             denied.append("TOOL_DENIED")
         if w.state in {"CANCELLED", "EXPIRED", "SUPPRESSED"} or aware(w.deadline) <= now():
             denied.append("WORKFLOW_NOT_EXECUTABLE")
@@ -460,7 +460,7 @@ class EnterpriseService:
             denied.append("CANDIDATE_CHANGED")
         elif match.disposition != "eligible":
             denied.extend(match.reasonCodes)
-        if a.domain in config.requireApproval and (
+        if config.needs_approval(a.domain, a.tool) and (
             a.approved_hash != w.plan_hash
             or not a.approval_expires
             or aware(a.approval_expires) <= now()
