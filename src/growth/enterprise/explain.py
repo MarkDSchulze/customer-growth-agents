@@ -55,6 +55,14 @@ SIGNALS: dict[str, SignalInfo] = {
         "opportunity": "A service issue threatens the relationship; recovery outranks promotion.",
         "outcome": "Case resolved and customer retained.",
     },
+    "order_fulfilled": {
+        "title": "Order fulfillment update",
+        "stage": "Fulfillment and onboarding",
+        "origin": "Commerce",
+        "opportunity": "A purchased order reached fulfillment; onboarding can begin, or a delay "
+        "calls for proactive service instead of promotion.",
+        "outcome": "Repeat purchase after a successful first experience.",
+    },
     "case_resolved": {
         "title": "Case resolved",
         "stage": "Retention, loyalty and expansion",
@@ -127,6 +135,15 @@ REASONS: dict[str, tuple[str, str]] = {
     "SERVICE_CONTEXT_UNVERIFIED": (
         "service",
         "The service system did not confirm a case requiring recovery work.",
+    ),
+    "FULFILLMENT_DELAYED": (
+        "commerce",
+        "The order system reports a fulfillment delay; promotion waits and Service reaches out "
+        "proactively.",
+    ),
+    "NO_FULFILLMENT_ISSUE": (
+        "service",
+        "The order system reports no fulfillment problem, so no recovery task is needed.",
     ),
     "DOMAIN_DENIED": ("governance", "This business domain is not enabled for the tenant."),
     "DOMAIN_OR_PURPOSE_DENIED": (
@@ -205,6 +222,9 @@ FINDINGS: dict[str, str] = {
     "ROUTE_STRATEGIC_ACCOUNT_TEAM": "Route to strategic account team",
     "ROUTE_INSIDE_SALES": "Route to inside sales",
     "OPEN_OPPORTUNITY": "Open opportunity in CRM (read-only)",
+    "RETENTION_RISK": "Retention risk: low engagement after a service issue",
+    "ORDER_DELIVERED_ON_TIME": "Order delivered on time",
+    "PROACTIVE_RECOVERY": "Proactive recovery before the customer complains",
     "FULFILLMENT_DELAYED": "Order fulfillment delayed (ERP/OMS)",
 }
 

@@ -30,6 +30,7 @@ Signal = Literal[
     "product_interest",
     "service_risk",
     "case_resolved",
+    "order_fulfilled",
 ]
 SIGNAL_PURPOSE: dict[str, Purpose] = {
     "cart_abandoned": "cart_recovery",
@@ -38,6 +39,8 @@ SIGNAL_PURPOSE: dict[str, Purpose] = {
     "product_interest": "commerce_personalization",
     "service_risk": "service_recovery",
     "case_resolved": "service_recovery",
+    # Post-purchase onboarding is commerce personalization for consent and measurement.
+    "order_fulfilled": "commerce_personalization",
 }
 TOOLS: dict[str, Tool] = {
     "Marketing": "trigger_approved_journey",

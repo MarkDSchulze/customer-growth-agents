@@ -58,7 +58,7 @@ with httpx.Client(
                 f"/v2/workflows/{w['workflowId']}/approval",
                 json={"decision": "approved", "planHash": w["planHash"]},
             ).raise_for_status()
-        if len(workflows) >= 11 and all(
+        if len(workflows) >= 16 and all(
             w["state"] in {"COMPLETED", "SUPPRESSED", "HOLDOUT"} for w in workflows
         ):
             break
@@ -80,10 +80,12 @@ with httpx.Client(
         raise SystemExit("Missing opt-out suppression")
     if not any(a["reasonCode"] == "OPEN_CRITICAL_CASE" for w in workflows for a in w["actions"]):
         raise SystemExit("Missing critical-case suppression")
-    story = client.get("/v2/customers/cust-enterprise-004/journey").json()
+    people = client.get("/v2/simulation/directory").json()["customers"]
+    refs = {c["story"]: c["customerRef"] for c in people}
+    story = client.get(f"/v2/customers/{refs['E']}/journey").json()
     if [w["state"] for w in story["workflows"]] != ["COMPLETED", "SUPPRESSED", "COMPLETED"]:
         raise SystemExit("Service recovery to retention story did not hold")
-    recovery = client.get("/v2/customers/cust-enterprise-000/journey").json()["workflows"][0]
+    recovery = client.get(f"/v2/customers/{refs['A']}/journey").json()["workflows"][-1]
     if recovery["state"] != "COMPLETED":
         raise SystemExit("Flagship cart recovery did not complete before its order")
     measurement = client.get("/v2/measurement")

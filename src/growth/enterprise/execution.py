@@ -28,7 +28,7 @@ def validate_parameters(tool: str, payload: dict[str, str]) -> None:
     valid = {
         "trigger_approved_journey": set(payload) == {"journeyId"}
         and payload.get("journeyId")
-        in {"cart-recovery-v1", "lead-nurture-v1", "service-retention-v1"},
+        in {"cart-recovery-v1", "lead-nurture-v1", "service-retention-v1", "onboarding-v1"},
         "create_seller_task": payload == {"taskType": "qualified-follow-up"},
         "activate_approved_audience": payload == {"audienceRef": "approved-growth-audience-v1"},
         "publish_product_recommendation": set(payload) == {"productRef"},

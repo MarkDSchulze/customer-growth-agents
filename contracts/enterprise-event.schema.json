@@ -54,7 +54,8 @@
         "audience_requested",
         "product_interest",
         "service_risk",
-        "case_resolved"
+        "case_resolved",
+        "order_fulfilled"
       ],
       "title": "Signal",
       "type": "string"

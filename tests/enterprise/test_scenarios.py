@@ -315,14 +315,55 @@ def test_demo_stories_hold_in_inline_and_deferred_worker_modes(enterprise, execu
     by_story = [(r["story"], r["signal"], s) for r, s in zip(results, states, strict=True)]
     assert by_story == [
         ("A", "cart_abandoned", "COMPLETED"),
-        ("B", "lead_submitted", "COMPLETED"),
-        ("C", "audience_requested", "APPROVAL_PENDING"),
-        ("D", "product_interest", "COMPLETED"),
         ("E", "service_risk", "COMPLETED"),
         ("E", "cart_abandoned", "SUPPRESSED"),
         ("E", "case_resolved", "COMPLETED"),
         ("F", "cart_abandoned", "COMPLETED"),
         ("G", "cart_abandoned", "SUPPRESSED"),
         ("H", "product_interest", "SUPPRESSED"),
+        ("B", "lead_submitted", "COMPLETED"),
         ("I", "lead_submitted", "COMPLETED"),
+        ("D", "product_interest", "COMPLETED"),
+        ("C1", "audience_requested", "APPROVAL_PENDING"),
+        ("C2", "audience_requested", "SUPPRESSED"),
+        ("C3", "audience_requested", "SUPPRESSED"),
+        ("J1", "order_fulfilled", "COMPLETED"),
+        ("J2", "order_fulfilled", "COMPLETED"),
+        ("K", "case_resolved", "COMPLETED"),
     ]
+
+
+def test_demo_policy_cohort_reset_and_deterministic_reseed(tmp_path):
+    from growth.db import Base, VendorBase, engine
+    from growth.enterprise.demo import epoch, reset
+    from growth.enterprise.service import EnterpriseService
+
+    db, vendor = engine(f"sqlite:///{tmp_path}/d.db"), engine(f"sqlite:///{tmp_path}/v.db")
+    Base.metadata.create_all(db)
+    VendorBase.metadata.create_all(vendor)
+    core = EnterpriseService(db, vendor)
+    first = seed(core, identity(), "inline", population=60)
+    states = {
+        (r["story"], r["signal"]): core.get(identity(), r["workflowId"])["state"] for r in first
+    }
+    # Named stories are never withheld by the 30% demo holdout.
+    assert "HOLDOUT" not in states.values()
+    cart = next(
+        e for e in report(core, identity())["experiments"] if e["purpose"] == "cart_recovery"
+    )
+    assert cart["cohorts"]["control"]["n"] > 0 and cart["evidenceLevel"] == "insufficient_sample"
+    with pytest.raises(DomainError, match="RESET_ONLY_FOR_SYNTHETIC_DEMO_TENANT"):
+        other = EnterpriseService(db, vendor)
+        other.provision(TenantConfig(tenantId="tenant-real", region="us-east-1"))
+        reset(db, vendor, "tenant-real", "us-east-1", "test")
+    counts = reset(db, vendor, "tenant-demo", "us-east-1", "test")
+    assert counts["enterprise_workflow"] == len(first) + 60 and epoch(core, "tenant-demo") == 1
+    second = seed(core, identity(), "inline", population=60)
+    again = {
+        (r["story"], r["signal"]): core.get(identity(), r["workflowId"])["state"] for r in second
+    }
+    assert again == states  # same scenarios, same decisions
+    assert {r["customerRef"] for r in second} == {r["customerRef"] for r in first}
+    assert not {r["workflowId"] for r in second} & {r["workflowId"] for r in first}
+    audit = [r["operation"] for r in core.audit_export(identity())]
+    assert "simulation.reset" in audit  # the audit chain survives the reset

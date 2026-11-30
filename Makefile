@@ -81,3 +81,8 @@ docker-start:
 dev-proxy:
 	docker compose -f compose.yaml -f deployment/compose.proxy-build.yaml build
 	docker compose up -d --no-build
+
+# Reset the synthetic demo tenant and reseed it (API must be running: make dev or make local).
+.PHONY: demo-reset
+demo-reset:
+	uv run python scripts/demo_reset.py

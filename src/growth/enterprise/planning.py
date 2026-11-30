@@ -71,11 +71,11 @@ class DeterministicGateway:
 
 # Signals each domain acts on with its governed tool; other domains contribute context only.
 ACTS_ON: dict[Domain, set[str]] = {
-    "Marketing": {"cart_abandoned", "lead_submitted", "case_resolved"},
+    "Marketing": {"cart_abandoned", "lead_submitted", "case_resolved", "order_fulfilled"},
     "Sales": {"lead_submitted", "product_interest"},
     "Commerce": {"product_interest", "cart_abandoned"},
     "Advertising": {"audience_requested"},
-    "Service": {"service_risk", "case_resolved"},
+    "Service": {"service_risk", "case_resolved", "order_fulfilled"},
 }
 
 
@@ -87,6 +87,11 @@ def findings(domain: Domain, context: CustomerContext) -> list[str]:
             "CRITICAL_CASE_OPEN" if context.severeCase else "NO_CRITICAL_CASE",
             *(["RECOVERY_CONFIRMED"] if context.serviceRecovered else []),
             *(["FULFILLMENT_DELAYED"] if context.fulfillmentDelayed else []),
+            *(
+                ["RETENTION_RISK"]
+                if context.engagement < 40 and (context.serviceRecovered or context.severeCase)
+                else []
+            ),
         ]
     if domain == "Commerce":
         return [
@@ -262,6 +267,23 @@ def build(
             {"audienceRef": context.audienceRef},
             promotional + ([] if context.advertisingConsent else ["ADVERTISING_CONSENT_DENIED"]),
             ["ADVERTISING_CONSENT_GRANTED", "APPROVED_AUDIENCE_DEFINITION", "NO_SPEND_AUTHORITY"],
+        )
+    if signal == "order_fulfilled":
+        # Fulfillment state from the order system decides between onboarding and recovery.
+        delayed = ["FULFILLMENT_DELAYED"] if context.fulfillmentDelayed else []
+        add(
+            "Marketing",
+            68,
+            {"journeyId": "onboarding-v1"},
+            promotional + email + delayed,
+            ["EMAIL_CONSENT_GRANTED", "APPROVED_JOURNEY_TEMPLATE", "ORDER_DELIVERED_ON_TIME"],
+        )
+        add(
+            "Service",
+            90,
+            {"taskType": "service-recovery"},
+            [] if context.fulfillmentDelayed else ["NO_FULFILLMENT_ISSUE"],
+            ["FULFILLMENT_DELAYED", "PROACTIVE_RECOVERY"],
         )
     if signal in ("service_risk", "case_resolved"):
         add(

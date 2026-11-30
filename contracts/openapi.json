@@ -718,7 +718,8 @@
               "audience_requested",
               "product_interest",
               "service_risk",
-              "case_resolved"
+              "case_resolved",
+              "order_fulfilled"
             ],
             "title": "Signal",
             "type": "string"
@@ -2456,7 +2457,22 @@
     },
     "/v2/simulation/demo": {
       "post": {
+        "description": "Seed the deterministic synthetic enterprise; ``population`` adds the experiment\ncohort. Development runtime only.",
         "operationId": "demo_v2_simulation_demo_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "population",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000,
+              "minimum": 0,
+              "title": "Population",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -2469,6 +2485,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -2477,6 +2503,35 @@
           }
         ],
         "summary": "Demo",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
+    "/v2/simulation/directory": {
+      "get": {
+        "description": "Synthetic source records (people, products, accounts, cases, campaigns) for display.\nThese stand in for systems of record; development runtime only.",
+        "operationId": "directory_v2_simulation_directory_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Directory V2 Simulation Directory Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Directory",
         "tags": [
           "Enterprise orchestration"
         ]

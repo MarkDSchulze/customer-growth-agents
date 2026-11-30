@@ -45,10 +45,10 @@ def test_api_full_portfolio_approval_and_export(enterprise):
         page = client.get("/v2/workflows?limit=2").json()
         assert len(page["items"]) == 2 and page["nextCursor"]
         rest = client.get("/v2/workflows?limit=200&cursor=" + page["nextCursor"]).json()["items"]
-        assert len(rest) == 9
+        assert len(rest) == 14
         all_workflows = client.get("/v2/workflows").json()["items"]
         metrics = client.get("/v2/operations").json()
-        assert sum(metrics["workflows"].values()) == 11
+        assert sum(metrics["workflows"].values()) == 16
         assert metrics["actions"]["ACCEPTED"] > 0
         filtered = client.get("/v2/workflows", params={"state": "APPROVAL_PENDING"}).json()
         assert len(filtered["items"]) == 1
@@ -75,8 +75,8 @@ def test_api_full_portfolio_approval_and_export(enterprise):
         assert client.post(f"/v2/workflows/{wid}/cancel", headers=denied).status_code == 403
         scoped = client.get("/v2/workflows", headers=denied).json()["items"]
         scoped_metrics = client.get("/v2/operations", headers=denied).json()
-        assert sum(scoped_metrics["workflows"].values()) == len(scoped) == 2
-        assert scoped_metrics["outboxPending"] == 2
+        assert sum(scoped_metrics["workflows"].values()) == len(scoped) == 3
+        assert scoped_metrics["outboxPending"] == 3
         assert sum(scoped_metrics["actions"].values()) == sum(len(w["actions"]) for w in scoped)
         exact = client.get("/v2/workflows", params={"customer": audience["customerRef"]}).json()
         assert [w["workflowId"] for w in exact["items"]] == [wid]
@@ -89,7 +89,7 @@ def test_api_full_portfolio_approval_and_export(enterprise):
         verify([json.loads(line) for line in export.text.splitlines()])
         assert client.get("/v2/connectors").json()["liveActionsEnabled"] is False
         # Cross-domain view: one customer, three signals, an outcome and an explanation each.
-        story = client.get("/v2/customers/cust-enterprise-004/journey").json()
+        story = client.get("/v2/customers/daniel-okafor/journey").json()
         assert [w["signal"] for w in story["workflows"]] == [
             "service_risk",
             "cart_abandoned",
@@ -100,7 +100,7 @@ def test_api_full_portfolio_approval_and_export(enterprise):
         )
         assert [o["outcome"] for o in story["outcomes"]] == ["retention_renewed"]
         assert client.get("/v2/customers/bad%20ref/journey").status_code == 422
-        scoped_story = client.get("/v2/customers/cust-enterprise-004/journey", headers=denied)
+        scoped_story = client.get("/v2/customers/daniel-okafor/journey", headers=denied)
         assert [w["signal"] for w in scoped_story.json()["workflows"]] == [
             "service_risk",
             "case_resolved",
@@ -112,15 +112,25 @@ def test_api_full_portfolio_approval_and_export(enterprise):
         report = client.get("/v2/measurement").json()
         cart = next(e for e in report["experiments"] if e["purpose"] == "cart_recovery")
         assert cart["evidenceLevel"] == "not_randomized"
-        assert cart["cohorts"]["treatment"]["attributedRevenueByCurrency"] == {"USD": 120.0}
+        assert cart["cohorts"]["treatment"]["attributedRevenueByCurrency"] == {"USD": 129.0}
         assert "not incremental" in report["disclaimer"]
-        assert metrics["domains"]["Service"]["actions"]["ACCEPTED"] == 2
+        assert metrics["domains"]["Service"]["actions"]["ACCEPTED"] == 4
+        assert metrics["domains"]["Advertising"]["suppressions"] == {
+            "ADVERTISING_CONSENT_DENIED": 1,
+            "OPEN_CRITICAL_CASE": 1,
+        }
         assert metrics["domains"]["Marketing"]["suppressions"]["OPEN_CRITICAL_CASE"] == 1
         # Re-running the demo is deduplicated at the aggregate: no new workflows or actions.
         assert client.post("/v2/simulation/demo").status_code == 200
         again = client.get("/v2/operations").json()
         assert again["workflows"] == client.get("/v2/operations").json()["workflows"]
-        assert sum(again["workflows"].values()) == 11 and again["deduplicatedSignals"] == 11
+        assert sum(again["workflows"].values()) == 16 and again["deduplicatedSignals"] == 16
+        # The synthetic source directory names every story customer (development only).
+        names = {
+            c["customerRef"]: c["name"]
+            for c in client.get("/v2/simulation/directory").json()["customers"]
+        }
+        assert names["daniel-okafor"] == "Daniel Okafor" and len(names) == 14 + 240
 
 
 def test_immutable_archive_scope_and_encryption(enterprise):

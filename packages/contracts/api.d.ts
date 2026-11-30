@@ -637,8 +637,33 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Demo */
+        /**
+         * Demo
+         * @description Seed the deterministic synthetic enterprise; ``population`` adds the experiment
+         *     cohort. Development runtime only.
+         */
         post: operations["demo_v2_simulation_demo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/simulation/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Directory
+         * @description Synthetic source records (people, products, accounts, cases, campaigns) for display.
+         *     These stand in for systems of record; development runtime only.
+         */
+        get: operations["directory_v2_simulation_directory_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1213,7 +1238,7 @@ export interface components {
              * Signal
              * @enum {string}
              */
-            signal: "cart_abandoned" | "lead_submitted" | "audience_requested" | "product_interest" | "service_risk" | "case_resolved";
+            signal: "cart_abandoned" | "lead_submitted" | "audience_requested" | "product_interest" | "service_risk" | "case_resolved" | "order_fulfilled";
             /** Source */
             source: string;
             /** Tenantid */
@@ -2419,6 +2444,39 @@ export interface operations {
         };
     };
     demo_v2_simulation_demo_post: {
+        parameters: {
+            query?: {
+                population?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    directory_v2_simulation_directory_get: {
         parameters: {
             query?: never;
             header?: never;

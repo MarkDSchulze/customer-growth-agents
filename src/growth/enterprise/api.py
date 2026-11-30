@@ -100,13 +100,36 @@ def routes(
         return {"accepted": accepted, "duplicate": not accepted}
 
     @router.post("/simulation/demo")
-    def demo(identity: Identity) -> dict[str, Any]:
+    def demo(
+        identity: Identity, population: int = Query(default=0, ge=0, le=1000)
+    ) -> dict[str, Any]:
+        """Seed the deterministic synthetic enterprise; ``population`` adds the experiment
+        cohort. Development runtime only."""
         require(identity, "admin")
         if runtime_mode != "development":
             raise DomainError("SYNTHETIC_FIXTURE_API_DISABLED", 403)
-        from growth.enterprise.demo import seed
+        from growth.enterprise.demo import epoch, seed
 
-        return {"workflows": seed(service, identity, execution)}
+        workflows = seed(service, identity, execution, population)
+        return {
+            "workflows": workflows,
+            "cohort": population,
+            "epoch": epoch(service, identity.tenant),
+        }
+
+    @router.get("/simulation/directory")
+    def directory(identity: Identity) -> dict[str, Any]:
+        """Synthetic source records (people, products, accounts, cases, campaigns) for display.
+        These stand in for systems of record; development runtime only."""
+        require(identity, "viewer", "operator", "admin")
+        if runtime_mode != "development":
+            raise DomainError("SYNTHETIC_FIXTURE_API_DISABLED", 403)
+        from growth.enterprise.demo_data import COHORT_SIZE
+        from growth.enterprise.demo_data import directory as records
+
+        with unit(service.db, identity.tenant) as session:
+            config = service.config(session, identity.tenant, identity.region)
+        return records(identity.tenant, config.policyVersion, config.holdoutFraction, COHORT_SIZE)
 
     @router.get("/tenant")
     def tenant(identity: Identity) -> dict[str, Any]:

@@ -23,7 +23,9 @@ from growth.db import now
 from growth.enterprise.contracts import Scope, Tool
 from growth.enterprise.execution import external_reference, validate_parameters
 
-GrowthJourney = Literal["cart-recovery-v1", "lead-nurture-v1", "service-retention-v1"]
+GrowthJourney = Literal[
+    "cart-recovery-v1", "lead-nurture-v1", "service-retention-v1", "onboarding-v1"
+]
 KEY = r"[a-f0-9]{64}"
 
 
