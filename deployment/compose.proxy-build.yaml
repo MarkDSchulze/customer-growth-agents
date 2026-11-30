@@ -1,15 +1,31 @@
-# Optional: BUILD_CA_BUNDLE=/path/to/trusted/ca.pem docker compose -f compose.yaml -f deployment/compose.proxy-build.yaml build
+# Build behind an inspecting HTTPS proxy (for example a sandboxed cloud session):
+#   BUILD_CA_BUNDLE=/path/to/trusted/ca.pem docker compose -f compose.yaml \
+#     -f deployment/compose.proxy-build.yaml build
+# The CA is passed as a BuildKit secret (never stored in an image layer). Proxy variables are
+# forwarded from the caller's environment and are empty when no proxy is used.
+x-proxy-build: &proxy-build
+  network: host
+  secrets: [proxy_ca]
+  args:
+    HTTPS_PROXY: ${HTTPS_PROXY:-${https_proxy:-}}
+    https_proxy: ${https_proxy:-${HTTPS_PROXY:-}}
+    NO_PROXY: ${NO_PROXY:-${no_proxy:-}}
+    no_proxy: ${no_proxy:-${NO_PROXY:-}}
 services:
   migrate:
-    build: {context: ., secrets: [proxy_ca]}
+    build: {context: ., <<: *proxy-build}
   api:
-    build: {context: ., secrets: [proxy_ca]}
+    build: {context: ., <<: *proxy-build}
   workflow-worker:
-    build: {context: ., secrets: [proxy_ca]}
+    build: {context: ., <<: *proxy-build}
   event-worker:
-    build: {context: ., secrets: [proxy_ca]}
+    build: {context: ., <<: *proxy-build}
+  enterprise-worker:
+    build: {context: ., <<: *proxy-build}
+  sandbox:
+    build: {context: ., <<: *proxy-build}
   console:
-    build: {context: ./apps/growth-console, secrets: [proxy_ca]}
+    build: {context: ./apps/growth-console, <<: *proxy-build}
 secrets:
   proxy_ca:
     file: ${BUILD_CA_BUNDLE:?set trusted public CA bundle path}
