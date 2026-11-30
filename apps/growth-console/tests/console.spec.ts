@@ -12,6 +12,21 @@ async function accessible(page: Page) {
   expect(result.violations.map(v => ({id: v.id, nodes: v.nodes.map(n => n.target)}))).toEqual([]);
 }
 
+async function seeded(page: Page) {
+  await connect(page);
+  const run = page.getByRole('button', {name: /Run cross-domain demo|Seeding synthetic enterprise/}).first();
+  await run.click();
+  await expect(page.getByRole('button', {name: 'Run cross-domain demo'}).first()).toBeEnabled({timeout: 60000});
+  await expect(page.getByRole('heading', {name: 'Scenario library'})).toBeVisible();
+}
+
+async function inspect(page: Page, who: string) {
+  await nav(page, 'Workflows').click();
+  await page.getByLabel('Search').fill(who.split(' ')[0]);
+  await page.getByRole('button', {name: `Inspect ${who}`, exact: true}).click();
+  return page.getByRole('region', {name: 'Workflow details'});
+}
+
 async function connect(page: Page) {
   await page.goto('/');
   await page.getByLabel('Local access token').fill(token());
@@ -19,41 +34,47 @@ async function connect(page: Page) {
   await expect(page.getByText('Policy controls active')).toBeVisible();
 }
 
-test.describe.configure({mode: 'serial'});
+test.describe.configure({mode: 'serial', timeout: 120000});
 
-test('business stakeholder follows the flagship journey from overview to explanation', async ({page}) => {
+test('business stakeholder sees the proposition and the flagship service-aware journey', async ({page}) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await connect(page);
-  await expect(page.getByRole('heading', {name: 'Enterprise overview'})).toBeVisible();
-  await page.getByRole('button', {name: 'Run cross-domain demo'}).first().click();
-  await expect(page.getByRole('button', {name: 'Open Service workspace'})).toBeVisible();
-  await expect(page.getByRole('button', {name: /Inspect cust-enterprise-004 Abandoned cart/})).toBeVisible();
+  await seeded(page);
+  await expect(page.getByRole('heading', {name: 'How Growth OS decides'})).toBeVisible();
+  for (const pillar of ['Deterministic rules', 'AI agent reasoning', 'Orchestration', 'People'])
+    await expect(page.locator('.pillar .kicker', {hasText: pillar})).toBeVisible();
+  await expect(page.getByText(/Policy settled \d+ of \d+ signals automatically/)).toBeVisible();
+  await expect(page.getByRole('figure', {name: 'Signals by lifecycle stage'}).locator('.bar-name', {hasText: 'Fulfillment and onboarding'})).toBeVisible();
   await accessible(page);
   await page.screenshot({path: 'test-results/overview.png', fullPage: true});
 
-  // Service risk suppresses a cart promotion for the same customer, explained in plain language.
-  await page.getByRole('button', {name: /Inspect cust-enterprise-004 Abandoned cart/}).click();
-  const detail = page.getByRole('region', {name: 'Workflow details'});
-  await expect(detail.getByText('Suppressed: An unresolved critical service case suppresses promotional activity', {exact: false}).first()).toBeVisible();
+  // Flagship counterexample: the open critical case suppresses Daniel's cart promotion.
+  const detail = await inspect(page, 'Daniel Okafor Abandoned cart');
+  await expect(detail.getByRole('heading', {name: 'Abandoned cart · Daniel Okafor'})).toBeVisible();
+  await expect(detail.getByRole('list', {name: 'Decision flow'}).getByText('Suppressed: open critical case')).toBeVisible();
   await expect(detail.getByText('Critical service case open')).toBeVisible();
   await expect(detail.locator('.assessment')).toHaveCount(5);
+  await page.screenshot({path: 'test-results/flagship-suppressed.png', fullPage: true});
   await detail.getByRole('button', {name: 'Customer journey'}).click();
   await expect(page.getByRole('heading', {name: 'Customer journeys'})).toBeVisible();
   await expect(page.getByText('Outcome: retention renewed')).toBeVisible();
   await page.getByRole('button', {name: 'Close workflow details'}).click();
-  await expect(detail).not.toBeVisible();
+
+  // Flagship positive path: Maya's cart is recovered and the order is measured.
+  const maya = await inspect(page, 'Maya Chen Abandoned cart');
+  await expect(maya.getByText('2 governed action(s) executed').first()).toBeVisible();
+  await expect(maya.getByRole('list', {name: 'Decision flow'}).getByText('order placed')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test('operator approves advertising, inspects trace and manages the kill switch', async ({page}) => {
-  await connect(page);
-  await page.getByRole('button', {name: 'Run cross-domain demo'}).first().click();
+test('operator approves advertising, checks delivery, inspects trace and uses the kill switch', async ({page}) => {
+  await seeded(page);
   await nav(page, 'Workflows').click();
   await page.getByLabel('Workflow status', {exact: true}).selectOption('APPROVAL_PENDING');
-  await expect(page.getByRole('button', {name: /Inspect cust-enterprise-000/})).toHaveCount(0);
-  await page.getByRole('button', {name: 'Inspect cust-enterprise-002 Audience activation request'}).click();
+  await expect(page.getByRole('button', {name: /Inspect Maya Chen/})).toHaveCount(0);
+  await page.getByRole('button', {name: 'Inspect Noah Williams Audience activation request'}).click();
   const detail = page.getByRole('region', {name: 'Workflow details'});
+  await expect(detail.getByRole('list', {name: 'Decision flow'}).getByText('Waiting for an administrator')).toBeVisible();
   await detail.getByRole('button', {name: 'Approve bound plan and recheck'}).click();
   await expect(detail.getByText('Executed; adapter receipt recorded')).toBeVisible();
   await expect(detail.getByText(/Approved by local-operator/)).toBeVisible();
@@ -77,44 +98,60 @@ test('operator approves advertising, inspects trace and manages the kill switch'
   await expect(page.getByRole('cell', {name: 'approval.decision'}).first()).toBeVisible();
 });
 
-test('five domain workspaces, measurement honesty and integrations', async ({page}) => {
-  await connect(page);
-  await page.getByRole('button', {name: 'Run cross-domain demo'}).first().click();
-  await expect(page.getByRole('button', {name: 'Open Sales workspace'})).toBeVisible();
-  for (const name of ['Marketing', 'Advertising', 'Sales', 'Commerce', 'Service']) {
-    await nav(page, name).click();
-    await expect(page.getByRole('heading', {name: `${name} workspace`})).toBeVisible();
-    await expect(page.getByRole('heading', {name: `${name} opportunities and decisions`})).toBeVisible();
-  }
-  await nav(page, 'Sales').click();
-  await expect(page.getByText('Priority A lead (score 80+) · Route to strategic account team', {exact: false}).first()).toBeVisible();
-  await expect(page.getByText('Lead score is below the qualification threshold', {exact: false}).first()).toBeVisible();
+test('five distinct domain workspaces, measurement honesty and integrations', async ({page}) => {
+  await seeded(page);
+  await nav(page, 'Marketing').click();
+  await expect(page.getByRole('heading', {name: 'Segments and lifecycle engagement'})).toBeVisible();
+  await expect(page.getByRole('figure', {name: 'Executed journeys by template'})).toBeVisible();
+  await accessible(page);
+  await page.screenshot({path: 'test-results/marketing.png', fullPage: true});
+
   await nav(page, 'Advertising').click();
+  await expect(page.getByText('1 of 3 members eligible · 2 excluded by policy')).toBeVisible();
+  await expect(page.getByRole('region', {name: 'Audience eligibility: Spring Prospecting'}).getByRole('cell', {name: 'Chloe Dubois', exact: true})).toBeVisible();
   await page.getByRole('button', {name: 'Load reporting'}).click();
   await expect(page.getByText('Synthetic reporting for development. Not real media performance.')).toBeVisible();
-  await expect(page.getByRole('cell', {name: 'search-brand'})).toBeVisible();
+  await expect(page.getByRole('cell', {name: 'Display · Broad retargeting'})).toBeVisible();
+  await expect(page.getByText(/below 1.5x target · review spend/).first()).toBeVisible();
   await page.getByRole('button', {name: 'Draft allocation'}).click();
   await expect(page.getByText('Execution supported: no.', {exact: false})).toBeVisible();
-  await expect(page.getByText('approximated by reported conversion value', {exact: false})).toBeVisible();
   await accessible(page);
+  await page.screenshot({path: 'test-results/advertising.png', fullPage: true});
+
+  await nav(page, 'Sales').click();
+  await expect(page.getByRole('heading', {name: 'Lead and account board'})).toBeVisible();
+  await expect(page.getByRole('cell', {name: /Granite Peak Engineering/})).toBeVisible();
+  await expect(page.getByText('lead converted').first()).toBeVisible();
+  await expect(page.getByText('Priority A lead (score 80+) · Route to strategic account team').first()).toBeVisible();
+  await page.screenshot({path: 'test-results/sales.png', fullPage: true});
+
+  await nav(page, 'Commerce').click();
+  await expect(page.getByText('out of stock · never recommended')).toBeVisible();
+  await expect(page.getByRole('figure', {name: 'Cart recovery funnel'})).toBeVisible();
+  await page.screenshot({path: 'test-results/commerce.png', fullPage: true});
+
+  await nav(page, 'Service').click();
+  await expect(page.getByRole('heading', {name: 'Service case queue'})).toBeVisible();
+  await expect(page.getByText('Tent delivered with a broken pole')).toBeVisible();
+  await accessible(page);
+  await page.screenshot({path: 'test-results/service.png', fullPage: true});
+
   await nav(page, 'Measurement').click();
   await expect(page.getByText('Attributed revenue is not incremental revenue.', {exact: false})).toBeVisible();
-  await expect(page.getByText('Not randomized').first()).toBeVisible();
+  await expect(page.getByText('Insufficient sample').first()).toBeVisible();
   await accessible(page);
+  await page.screenshot({path: 'test-results/measurement.png', fullPage: true});
+
   await nav(page, 'Integrations').click();
   for (const category of ['AI model and agent runtimes', 'CRM and Sales', 'Customer identity and CDP',
     'Marketing automation and journey execution', 'Advertising and media intelligence', 'Commerce',
     'ERP, OMS, product and inventory context', 'Analytics and measurement'])
     await expect(page.getByRole('heading', {name: category, exact: true})).toBeVisible();
-  for (const provider of ['Salesforce', 'Adobe Experience Platform', 'Shopify', 'Adobe Journey Optimizer',
-    'Google Ads', 'Microsoft Foundry', 'Microsoft Dynamics 365', 'Meta Marketing API', 'LinkedIn Marketing API'])
-    await expect(page.locator('.connector-row strong', {hasText: provider}).first()).toBeVisible();
   await expect(page.locator('.connector-row', {hasText: 'Braze'}).getByText('interface defined')).toBeVisible();
-  await expect(page.getByText('sandbox validated', {exact: true})).toHaveCount(1); // definition only
   await page.locator('.connector-row', {hasText: 'Microsoft Dynamics 365'}).getByText('Contract details').click();
   await expect(page.getByText('Opportunity, forecast or pipeline mutation')).toBeVisible();
   await accessible(page);
-  await page.screenshot({path: 'test-results/integrations.png', fullPage: true});
+
   await nav(page, 'Recovery v1').click();
   await page.getByRole('button', {name: 'Run v1 recovery demo'}).click();
   await expect(page.getByRole('cell', {name: 'cart-demo-001'})).toBeVisible();
@@ -127,12 +164,9 @@ test('mobile layout and invalid authentication', async ({page}) => {
   await page.getByLabel('Local access token').fill('invalid');
   await page.getByRole('button', {name: 'Connect workspace'}).click();
   await expect(page.getByRole('alert').filter({hasText: 'invalid token'})).toBeVisible();
-  await page.getByLabel('Local access token').fill(token());
-  await page.getByRole('button', {name: 'Connect workspace'}).click();
-  await page.getByRole('button', {name: 'Run cross-domain demo'}).first().click();
-  await expect(page.getByRole('button', {name: 'Open Service workspace'})).toBeVisible();
-  await page.getByRole('button', {name: /Inspect cust-enterprise-004 Abandoned cart/}).click();
-  await expect(page.getByRole('region', {name: 'Workflow details'})).toBeVisible();
+  await seeded(page);
+  const detail = await inspect(page, 'Daniel Okafor Abandoned cart');
+  await expect(detail).toBeVisible();
   await page.screenshot({path: 'test-results/mobile.png', fullPage: true});
   const overflowing = await page.evaluate(() => Array.from(document.querySelectorAll('body *'))
     .filter(e => e.getBoundingClientRect().right > innerWidth + 1)

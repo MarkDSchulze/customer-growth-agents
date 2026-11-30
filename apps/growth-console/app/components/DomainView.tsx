@@ -4,6 +4,11 @@ import type {AdPerformance} from '../lib/types';
 import type {DomainInfo} from '../lib/domains';
 import {label, money, percent} from '../lib/format';
 import {Badge, Empty, Metric, Panel, StateBadge} from './ui';
+import {AdvertisingFocus, CommerceFocus, MarketingFocus, SalesFocus, ServiceFocus} from './DomainPanels';
+import {BarList} from './charts';
+import {nameOf} from '../lib/people';
+
+const TARGET_ROAS = 1.5;
 
 const PROVIDER_LABEL: Record<string, string> = {google_ads: 'Google Ads', meta: 'Meta', linkedin: 'LinkedIn',
   synthetic: 'Synthetic reporting'};
@@ -47,7 +52,7 @@ function MediaPerformance({api, onEvidence}: {api: Api; onEvidence: (p: AdPerfor
     {report ? <>
       {report.dataClassification === 'synthetic' && <p className="notice">Synthetic reporting for development. Not real media performance.</p>}
       <table className="responsive"><thead><tr><th scope="col">Campaign</th><th scope="col">Spend</th><th scope="col">Clicks</th>
-        <th scope="col">CTR</th><th scope="col">Conversions</th><th scope="col">Cost / conversion</th><th scope="col">Conversion value</th></tr></thead>
+        <th scope="col">CTR</th><th scope="col">Conversions</th><th scope="col">Cost / conversion</th><th scope="col">Conversion value</th><th scope="col">ROAS</th></tr></thead>
         <tbody>{[...byEntity.values()].map(e => <tr key={e.name + e.currency}>
           <td data-label="Campaign">{e.name}</td>
           <td data-label="Spend">{money({[e.currency]: e.spend})}</td>
@@ -55,7 +60,12 @@ function MediaPerformance({api, onEvidence}: {api: Api; onEvidence: (p: AdPerfor
           <td data-label="CTR">{percent(e.impressions ? e.clicks / e.impressions : null, 2)}</td>
           <td data-label="Conversions">{e.conversions.toFixed(1)}</td>
           <td data-label="Cost / conversion">{e.conversions ? money({[e.currency]: e.spend / e.conversions}) : '—'}</td>
-          <td data-label="Conversion value">{money({[e.currency]: e.value})}</td></tr>)}</tbody></table>
+          <td data-label="Conversion value">{money({[e.currency]: e.value})}</td>
+          <td data-label="ROAS">{e.spend ? `${(e.value / e.spend).toFixed(2)}x` : '—'}
+            {e.spend && e.value / e.spend < TARGET_ROAS ? <div><Badge tone="amber">below {TARGET_ROAS}x target · review spend</Badge></div> : null}</td></tr>)}</tbody></table>
+      <BarList label="Return on ad spend by campaign" format={v => `${v.toFixed(2)}x`} rows={[...byEntity.values()].map(e =>
+        ({name: e.name, value: e.spend ? e.value / e.spend : 0, detail: `${e.name}: ${money({[e.currency]: e.value})} conversion value on ${money({[e.currency]: e.spend})} spend`}))}/>
+      <p className="footnote">Efficiency flags are descriptive recommendations for a person to review. Growth OS has no endpoint that changes budgets, bids or targeting.</p>
       <p className="footnote">{report.rowCount} daily rows · attribution: {Object.entries(report.rows[0]?.attribution ?? {}).map(([k, v]) => `${k} ${v}`).join(' · ') || '—'}.
         Provider conversions use provider attribution and are not incremental.</p>
     </> : providers.length > 0 && <Empty>Load reporting to see normalized spend, clicks, conversions and value.</Empty>}
@@ -76,9 +86,11 @@ function BudgetDraft({api, evidence}: {api: Api; evidence: AdPerformance | null}
   async function draft() {
     try {
       setResult(await api<BudgetResult>('v2/advertising/budget-drafts', 'POST', {
-        currency: fromReport?.currency ?? 'USD', totalBudget: 10000, observations: evidence?.rowCount ?? 40,
-        channels: fromReport ? [{channel: fromReport.channel, spend: fromReport.spend,
-          conversions: fromReport.conversions, contribution: fromReport.contribution}] : SAMPLE_CHANNELS,
+        currency: fromReport?.currency ?? 'USD', totalBudget: 10000,
+        // Observations are reported clicks (sessions observed), not report rows.
+        observations: evidence?.channels.reduce((n, c) => n + c.clicks, 0) ?? 40,
+        channels: fromReport && evidence?.channels.length ? evidence.channels.map(c => ({channel: c.channel,
+          spend: c.spend, conversions: c.conversions, contribution: c.contribution})) : SAMPLE_CHANNELS,
       }));
       setError('');
     } catch (e) { setError(e instanceof Error ? label(e.message) : 'draft failed'); }
@@ -100,8 +112,10 @@ export function DomainView({info, data, api, open}: {info: DomainInfo; data: Wor
   const [evidence, setEvidence] = useState<AdPerformance | null>(null);
   const ops = data.operations?.domains?.[info.name];
   const counts = ops?.actions ?? {};
-  const rows = data.workflows.flatMap(w => w.explanation.actions
+  const all = data.workflows.flatMap(w => w.explanation.actions
     .filter(a => a.domain === info.name).map(a => ({w, a})));
+  const rows = all.filter(r => !r.w.customerRef.startsWith('cohort-'));
+  const cohortRows = all.length - rows.length;
   const experiments = (data.measurement?.experiments ?? []).filter(e => info.purposes.includes(e.purpose));
   const Icon = info.icon;
   return <>
@@ -116,16 +130,21 @@ export function DomainView({info, data, api, open}: {info: DomainInfo; data: Wor
       <Metric name="Suppressed" value={counts.SUPPRESSED ?? 0} detail="Blocked by policy for the customer" tone="amber"/>
       <Metric name="Withheld" value={(counts.HOLDOUT ?? 0) + (counts.DRY_RUN ?? 0)} detail="Control group or dry run"/>
     </section>
-    <Panel title={`${info.name} opportunities and decisions`} subtitle="Every recommendation this domain made, with the policy result">
+    {info.name === 'Marketing' && <MarketingFocus data={data}/>}
+    {info.name === 'Advertising' && <AdvertisingFocus data={data} open={open}/>}
+    {info.name === 'Sales' && <SalesFocus data={data} api={api} open={open}/>}
+    {info.name === 'Commerce' && <CommerceFocus data={data} open={open}/>}
+    {info.name === 'Service' && <ServiceFocus data={data} open={open}/>}
+    <Panel title={`${info.name} opportunities and decisions`} subtitle={`Every recommendation this domain made for named customers, with the policy result${cohortRows ? ` (plus ${cohortRows} experiment cohort decisions)` : ''}`}>
       {rows.length ? <table className="responsive">
         <thead><tr><th scope="col">Signal</th><th scope="col">Customer</th><th scope="col">Recommendation</th><th scope="col">Decision</th><th scope="col">Why</th><th scope="col"><span className="sr-only">Open</span></th></tr></thead>
         <tbody>{rows.map(({w, a}) => <tr key={w.workflowId + a.domain}>
           <td data-label="Signal">{w.explanation.title}</td>
-          <td data-label="Customer">{w.customerRef}</td>
+          <td data-label="Customer">{nameOf(data, w.customerRef)}</td>
           <td data-label="Recommendation">{a.action}{a.rationale.length > 0 && <div className="hint">{a.rationale.join(' · ')}</div>}</td>
           <td data-label="Decision"><StateBadge state={w.actions.find(x => x.domain === a.domain)?.state ?? ''}/></td>
           <td data-label="Why">{a.why[0]?.explanation ?? '—'}</td>
-          <td><button className="button subtle" onClick={() => open(w.workflowId)} aria-label={`Inspect ${w.customerRef} ${w.explanation.title}`}>Inspect</button></td>
+          <td><button className="button subtle" onClick={() => open(w.workflowId)} aria-label={`Inspect ${nameOf(data, w.customerRef)} ${w.explanation.title}`}>Inspect</button></td>
         </tr>)}</tbody></table> : <Empty>No {info.name} decisions yet. Run the cross-domain demo from Overview.</Empty>}
     </Panel>
     <div className="two-col">

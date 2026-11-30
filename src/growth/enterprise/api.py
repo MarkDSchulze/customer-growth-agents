@@ -401,9 +401,33 @@ def routes(
                 # Conversion value approximates contribution; no margin model is applied.
                 "contribution": float(t["conversionValue"]),
             }
+        # Channel evidence grouped by each row's channel (synthetic rows carry one; real
+        # providers map to a single channel). Currencies are never combined.
+        channels: dict[str, dict[str, float]] = {}
+        if evidence is not None:
+            for r in rows:
+                name = r.attribution.get("channel", CHANNEL[provider])
+                c = channels.setdefault(
+                    name, {"spend": 0.0, "conversions": 0.0, "contribution": 0.0, "clicks": 0.0}
+                )
+                c["spend"] += float(r.spend)
+                c["conversions"] += float(r.conversions)
+                c["contribution"] += float(r.conversionValue or 0)
+                c["clicks"] += r.clicks
         return {
             "provider": provider,
             "level": level,
+            "channels": [
+                {
+                    "channel": k,
+                    "spend": round(v["spend"], 2),
+                    "conversions": int(v["conversions"]),
+                    "contribution": round(v["contribution"], 2),
+                    "clicks": int(v["clicks"]),
+                }
+                for k, v in sorted(channels.items())
+                if k in ("paid_search", "paid_social", "display")
+            ],
             "rows": [r.model_dump(mode="json") for r in rows[:2000]],
             "rowCount": len(rows),
             "totalsByCurrency": totals,

@@ -175,8 +175,24 @@ export type AdPerformance = {
   totalsByCurrency: Record<string, {spend: string; impressions: number; clicks: number; conversions: string;
     conversionValue: string; ctr: number | null; costPerConversion: string | null}>;
   channelEvidence: {currency: string; channel: string; spend: number; conversions: number; contribution: number} | null;
+  channels: {channel: string; spend: number; conversions: number; contribution: number; clicks: number}[];
   dataClassification: string; readOnly: boolean;
 };
 
 export type DeliveryResult = {workflowId: string; evidence: {actionId: string; domain: string; state: string;
   provider: string; observedAt: string; journeyRef: string | null; channel: string | null; detail: string | null}[]};
+
+export type DirectoryCustomer = {
+  customerRef: string; name: string; segment: string; lifecycle: string; account: string | null;
+  role: string | null; story: string; storyTitle: string; demonstrates: string; cart: string[];
+  audience: string | null; case: {ref: string; subject: string; severity: string; status: string} | null;
+  emailConsent: boolean; advertisingConsent: boolean; engagement: number; leadFit: number;
+};
+
+export type Directory = {
+  company: string; classification: string; customers: DirectoryCustomer[];
+  products: {sku: string; name: string; category: string; price: string; stock: number; inStock: boolean; marginRate: string}[];
+  accounts: {ref: string; name: string; industry: string; tier: string; openOpportunity: string | null}[];
+  cases: {customerRef: string; name: string; ref: string; subject: string; severity: string; status: string}[];
+  campaigns: {ref: string; name: string; channel: string}[];
+};

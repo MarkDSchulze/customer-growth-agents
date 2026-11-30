@@ -1,26 +1,66 @@
 import {useCallback, useEffect, useState} from 'react';
 import {Check, RefreshCw, Users, X} from 'lucide-react';
 import type {Api} from '../lib/api';
-import type {DeliveryResult, TraceEvent, Workflow} from '../lib/types';
+import type {DeliveryResult, Journey, TraceEvent, Workflow} from '../lib/types';
 import {label, time} from '../lib/format';
 import {Badge, DomainChip, StateBadge} from './ui';
 
 const DECISION_TONE: Record<string, string> = {executed: 'green', suppressed: 'amber', withheld: 'blue', pending: 'violet', review: 'red'};
 
-export function WorkflowDetail({id, api, close, changed, openCustomer, onError}: {
+const CONTEXT_CODES = new Set(['SOURCE_UNAVAILABLE', 'IDENTITY_UNKNOWN', 'IDENTITY_CHANGED', 'PURPOSE_DENIED', 'CONTEXT_STALE']);
+
+// Mirrors PURPOSE_OUTCOMES in src/growth/enterprise/contracts.py.
+const PURPOSE_OUTCOMES: Record<string, string[]> = {
+  cart_recovery: ['order_placed'], commerce_personalization: ['order_placed'],
+  lead_qualification: ['lead_converted'], audience_activation: ['audience_converted', 'order_placed'],
+  service_recovery: ['retention_renewed', 'order_placed'],
+};
+
+type Step = {name: string; status: 'done' | 'blocked' | 'waiting' | 'idle'; detail: string};
+
+function flow(w: Workflow, outcomes: Journey['outcomes']): Step[] {
+  const e = w.explanation;
+  const codes = e.actions.flatMap(a => a.why.map(r => r.code));
+  const contextBlock = codes.find(c => CONTEXT_CODES.has(c));
+  const eligible = e.actions.some(a => a.decision !== 'suppressed');
+  const firstBlock = e.actions.find(a => a.decision === 'suppressed')?.why[0];
+  const executed = e.actions.filter(a => a.decision === 'executed').length;
+  const approved = e.actions.some(a => a.approvedBy);
+  const kinds = PURPOSE_OUTCOMES[w.purpose] ?? [];
+  const after = outcomes.filter(o => o.occurredAt >= w.createdAt && kinds.includes(o.outcome));
+  return [
+    {name: 'Signal', status: 'done', detail: `${e.title} from ${e.originDomain}`},
+    {name: 'Customer context', status: contextBlock ? 'blocked' : 'done',
+      detail: contextBlock ? label(contextBlock) : 'Identity, purpose and consent resolved'},
+    {name: 'Agent assessments', status: w.decision ? 'done' : 'idle', detail: `${e.assessments.length} domains assessed`},
+    {name: 'Policy gateway', status: !w.decision ? 'idle' : eligible ? 'done' : 'blocked',
+      detail: eligible ? `${e.actions.filter(a => a.decision !== 'suppressed').length} of ${e.actions.length} actions allowed` : `Suppressed: ${label(firstBlock?.code)}`},
+    {name: 'Human approval', status: w.state === 'APPROVAL_PENDING' ? 'waiting' : approved ? 'done' : 'idle',
+      detail: w.state === 'APPROVAL_PENDING' ? 'Waiting for an administrator' : approved ? 'Approved' : 'Not required'},
+    {name: 'Execution', status: executed ? 'done' : w.state === 'FAILED_REVIEW' ? 'blocked' : 'idle',
+      detail: executed ? `${executed} receipt(s) recorded` : w.state === 'HOLDOUT' ? 'Withheld: control group' : w.state === 'FAILED_REVIEW' ? 'Needs operator review' : 'Nothing executed'},
+    {name: 'Outcome', status: after.length ? 'done' : 'idle',
+      detail: after.length ? label(after[0].outcome) : 'Observing (72 h window)'},
+  ];
+}
+
+export function WorkflowDetail({id, api, close, changed, openCustomer, onError, who}: {
   id: string; api: Api; close: () => void; changed: () => void; openCustomer: (ref: string) => void;
-  onError: (message: string) => void;
+  onError: (message: string) => void; who: (ref: string) => string;
 }) {
   const [w, setW] = useState<Workflow | null>(null);
   const [trace, setTrace] = useState<TraceEvent[]>([]);
   const [busy, setBusy] = useState(false);
   const [delivery, setDelivery] = useState<DeliveryResult | null>(null);
+  const [outcomes, setOutcomes] = useState<Journey['outcomes']>([]);
   const load = useCallback(async () => {
     const [workflow, events] = await Promise.all([
       api<Workflow>(`v2/workflows/${id}`),
       api<{events: TraceEvent[]}>(`v2/workflows/${id}/trace`).catch(() => ({events: []})),
     ]);
     setW(workflow); setTrace(events.events);
+    const journey = await api<Journey>(`v2/customers/${workflow.customerRef}/journey`).catch(() => null);
+    setOutcomes(journey?.outcomes ?? []);
   }, [api, id]);
   useEffect(() => {
     let active = true;
@@ -54,11 +94,13 @@ export function WorkflowDetail({id, api, close, changed, openCustomer, onError}:
   const e = w.explanation;
   return <section className="panel detail" aria-label="Workflow details">
     <header className="panel-heading">
-      <div><h2>{e.title} · {w.customerRef}</h2><p>{e.lifecycleStage} · originated in {e.originDomain}</p></div>
+      <div><h2>{e.title} · {who(w.customerRef)}</h2><p>{e.lifecycleStage} · originated in {e.originDomain}</p></div>
       <div className="panel-actions"><StateBadge state={w.state}/>
         <button className="icon-button" aria-label="Close workflow details" onClick={close}><X size={16}/></button></div>
     </header>
     <div className="panel-body">
+      <ol className="flow" aria-label="Decision flow">{flow(w, outcomes).map(step =>
+        <li key={step.name} className={step.status}><b>{step.name}</b><span>{step.detail}</span></li>)}</ol>
       <p className="headline">{e.headline}</p>
       <dl className="story">
         <dt>Opportunity identified</dt><dd>{e.opportunity}</dd>

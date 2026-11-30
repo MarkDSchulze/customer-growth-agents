@@ -3,13 +3,16 @@ import type {Api, Workspace} from '../lib/api';
 import type {Journey} from '../lib/types';
 import {label, money, time} from '../lib/format';
 import {DomainChip, Empty, Panel, StateBadge} from './ui';
+import {nameOf} from '../lib/people';
 
 export function Customers({data, api, customer, setCustomer, open, onError}: {
   data: Workspace; api: Api; customer: string; setCustomer: (ref: string) => void; open: (id: string) => void;
   onError: (message: string) => void;
 }) {
   const [journey, setJourney] = useState<Journey | null>(null);
-  const known = Array.from(new Set(data.workflows.map(w => w.customerRef))).sort();
+  const known = Array.from(new Set(data.workflows.map(w => w.customerRef)))
+    .filter(ref => !ref.startsWith('cohort-') || ref === customer)
+    .sort((a, b) => nameOf(data, a).localeCompare(nameOf(data, b)));
   const active = customer || known[0] || '';
   useEffect(() => {
     if (!active) return;
@@ -22,7 +25,7 @@ export function Customers({data, api, customer, setCustomer, open, onError}: {
   return <>
     <Panel title="Customer journey" subtitle="Follow one customer across signals, domains, decisions and outcomes">
       <div className="filters"><div><label htmlFor="journey-customer">Customer</label><select id="journey-customer" value={active} onChange={e => setCustomer(e.target.value)}>
-        {known.map(c => <option key={c}>{c}</option>)}</select></div></div>
+        {known.map(c => <option key={c} value={c}>{nameOf(data, c)}</option>)}</select></div></div>
       {!active && <Empty>No customers yet. Run the cross-domain demo.</Empty>}
       {journey && journey.customerRef === active && <>
         <p className="chips">Domains engaged: {journey.domainsEngaged.map(d => <DomainChip key={d} name={d}/>)}</p>
@@ -30,7 +33,7 @@ export function Customers({data, api, customer, setCustomer, open, onError}: {
           <span className="hint">{time(t.at)}</span>
           <div><strong>{t.kind === 'outcome' ? `Outcome: ${label(t.title)}` : t.title}</strong><p>{t.headline}</p></div>
           {t.kind === 'signal' && t.workflowId ? <div className="row-end"><StateBadge state={t.state}/>
-            <button className="button subtle" onClick={() => open(t.workflowId!)} aria-label={`Inspect ${active} ${t.title}`}>Inspect</button></div>
+            <button className="button subtle" onClick={() => open(t.workflowId!)} aria-label={`Inspect ${nameOf(data, active)} ${t.title}`}>Inspect</button></div>
             : <span className="badge blue">observed</span>}
         </li>)}</ol>
       </>}

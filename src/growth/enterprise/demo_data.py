@@ -540,6 +540,15 @@ CAMPAIGNS: list[dict[str, Any]] = [
 ]
 
 
+def _profile(context: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "emailConsent": bool(context.get("emailConsent")),
+        "advertisingConsent": bool(context.get("advertisingConsent")),
+        "engagement": int(context.get("engagement", 0)),
+        "leadFit": int(context.get("leadFit", 0)),
+    }
+
+
 def assigned_control(tenant: str, customer: str, purpose: str, policy: str, holdout: float) -> bool:
     """Mirror of the service's stable assignment (sha256 over tenant, customer, experiment)."""
     from growth.enterprise.storage import digest
@@ -576,6 +585,7 @@ def directory(tenant: str, policy: str, holdout: float, size: int = COHORT_SIZE)
             "cart": list(s.cart),
             "audience": s.audience,
             "case": s.case.__dict__ if s.case else None,
+            **_profile({**BASE_CONTEXT, **s.steps[0].get("context", {})}),
         }
         for s in STORIES
     ] + [
@@ -592,6 +602,7 @@ def directory(tenant: str, policy: str, holdout: float, size: int = COHORT_SIZE)
             "cart": m.cart,
             "audience": None,
             "case": None,
+            **_profile({**BASE_CONTEXT, **m.context}),
         }
         for m in cohort(size)
     ]

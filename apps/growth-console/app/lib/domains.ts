@@ -20,9 +20,9 @@ export const DOMAINS: DomainInfo[] = [
   {
     name: 'Marketing', icon: Megaphone, color: 'violet',
     mission: 'Develops demand, nurtures prospects and retains customers through approved lifecycle journeys.',
-    signals: ['cart_abandoned', 'lead_submitted', 'case_resolved'],
+    signals: ['cart_abandoned', 'lead_submitted', 'case_resolved', 'order_fulfilled'],
     tool: 'trigger_approved_journey', toolLabel: 'Approved journeys: cart recovery, lead nurture, service retention',
-    purposes: ['cart_recovery', 'lead_qualification', 'service_recovery'],
+    purposes: ['cart_recovery', 'lead_qualification', 'service_recovery', 'commerce_personalization'],
     controls: ['Email consent', 'Critical service case suppression', 'Contact-frequency cap', 'Approved journey templates only'],
     outcomes: ['Cart recovery', 'Lead conversion', 'Retention'],
     limits: ['No free-form or live outbound messaging', 'Campaign planning is roadmap'],
@@ -45,7 +45,7 @@ export const DOMAINS: DomainInfo[] = [
     purposes: ['lead_qualification', 'commerce_personalization'],
     controls: ['Qualification score of 60 or more', 'Duplicate task check', 'Critical service case suppression'],
     outcomes: ['Lead conversion', 'Seller productivity'],
-    limits: ['CRM stays the system of record', 'No opportunity stage or forecast mutation'],
+    limits: ['Opportunity stage, amount or forecast mutation', 'CRM owner assignment (routing is a recommendation)'],
   },
   {
     name: 'Commerce', icon: ShoppingBag, color: 'teal',
@@ -60,12 +60,12 @@ export const DOMAINS: DomainInfo[] = [
   {
     name: 'Service', icon: MessageCircle, color: 'pink',
     mission: 'Protects the relationship: prioritizes recovery and suppresses promotion while critical cases are open.',
-    signals: ['service_risk', 'case_resolved'],
+    signals: ['service_risk', 'case_resolved', 'order_fulfilled'],
     tool: 'create_service_recovery_task', toolLabel: 'Internal service recovery task',
-    purposes: ['service_recovery'],
+    purposes: ['service_recovery', 'commerce_personalization'],
     controls: ['Case severity from the service system', 'Recovery confirmation before retention', 'Never withheld for holdout'],
     outcomes: ['Resolution', 'Retention', 'Churn prevention'],
-    limits: ['Case records remain in the service platform'],
+    limits: ['Creating or closing cases (the service platform owns case records)'],
   },
 ];
 

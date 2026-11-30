@@ -5,6 +5,7 @@ import {Activity, BarChart3, GitBranch, Layers3, LayoutDashboard, Link2, LockKey
 import {createApi, useWorkspace} from './lib/api';
 import {DOMAINS, domain} from './lib/domains';
 import {label} from './lib/format';
+import {nameOf} from './lib/people';
 import {Overview} from './components/Overview';
 import {DomainView} from './components/DomainView';
 import {Workflows} from './components/Workflows';
@@ -62,7 +63,7 @@ export default function Home() {
   }
   async function runDemo() {
     setBusy(true); setError('');
-    try { await api('v2/simulation/demo', 'POST'); await refresh(); }
+    try { await api('v2/simulation/demo?population=240', 'POST'); await refresh(); }
     catch (e) { setError(e instanceof Error ? e.message : 'DEMO_FAILED'); }
     finally { setBusy(false); }
   }
@@ -136,8 +137,8 @@ export default function Home() {
             <p>This tenant has no regional workspace yet. The cross-domain demo provisions a synthetic one.</p>
             <button className="button primary" disabled={busy} onClick={runDemo}>Run cross-domain demo</button></div></section>}
           {selected && <WorkflowDetail key={selected} id={selected} api={api} close={() => setSelected('')}
-            changed={() => void refresh()} openCustomer={openCustomer} onError={onError}/>}
-          {view === 'Overview' && <Overview data={data} busy={busy} runDemo={runDemo} open={open} navigate={navigate}/>}
+            changed={() => void refresh()} openCustomer={openCustomer} onError={onError} who={ref => nameOf(data, ref)}/>}
+          {view === 'Overview' && <Overview data={data} busy={busy} runDemo={runDemo} open={open} navigate={navigate} openCustomer={openCustomer}/>}
           {isDomain && <DomainView info={domain(view)} data={data} api={api} open={open}/>}
           {view === 'Workflows' && <Workflows data={data} open={open} selected={selected}/>}
           {view === 'Customers' && <Customers data={data} api={api} customer={customer} setCustomer={setCustomer} open={open} onError={onError}/>}

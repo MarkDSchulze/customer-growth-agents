@@ -526,37 +526,45 @@ class LinkedInAdAnalytics:
 
 
 class SyntheticAdReporting:
-    """Deterministic synthetic reporting. Clearly labelled; never real performance."""
+    """Deterministic synthetic reporting for the fictional demo retailer's campaigns.
+    Clearly labelled synthetic; never real media performance."""
 
     provider = "synthetic"
 
     def report(self, request: ReportRequest) -> list[AdPerformanceRow]:
+        from growth.enterprise.demo_data import CAMPAIGNS
+
         rows = []
         days = (request.until - request.since).days + 1
-        for name, base in (
-            ("search-brand", 120),
-            ("social-prospecting", 80),
-            ("display-retarget", 40),
-        ):
+        for c in CAMPAIGNS:
             for offset in range(days):
                 day = request.since + timedelta(days=offset)
-                spend = Decimal(base + (offset % 5) * 7)
+                # A small deterministic weekly wave keeps daily rows realistic but repeatable.
+                wave = 1 + 0.08 * ((day.toordinal() % 7) - 3) / 3
+                spend = Decimal(str(round(c["dailySpend"] * wave, 2)))
+                clicks = int(spend / Decimal("1.6"))
+                impressions = int(clicks / c["ctr"])
+                conversions = Decimal(str(round(clicks * c["cvr"], 1)))
                 rows.append(
                     AdPerformanceRow(
                         provider="synthetic",
                         level="campaign",
-                        accountRef="synthetic-account",
-                        entityRef=name,
-                        entityName=name,
+                        accountRef="summit-and-pine-ads",
+                        entityRef=c["ref"],
+                        entityName=c["name"],
                         date=day,
                         timezone="UTC",
                         currency="USD",
                         spend=spend,
-                        impressions=base * 90,
-                        clicks=base * 3,
-                        conversions=Decimal(base // 20),
-                        conversionValue=spend * Decimal("2.4"),
-                        attribution={"source": "synthetic", "note": "synthetic data"},
+                        impressions=impressions,
+                        clicks=clicks,
+                        conversions=conversions,
+                        conversionValue=(conversions * Decimal(c["aov"])).quantize(Decimal("0.01")),
+                        attribution={
+                            "source": "synthetic",
+                            "channel": c["channel"],
+                            "note": "synthetic data",
+                        },
                     )
                 )
         return rows
