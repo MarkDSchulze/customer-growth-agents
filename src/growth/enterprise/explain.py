@@ -204,6 +204,8 @@ FINDINGS: dict[str, str] = {
     "NO_SPEND_AUTHORITY": "No media spend authority",
     "ROUTE_STRATEGIC_ACCOUNT_TEAM": "Route to strategic account team",
     "ROUTE_INSIDE_SALES": "Route to inside sales",
+    "OPEN_OPPORTUNITY": "Open opportunity in CRM (read-only)",
+    "FULFILLMENT_DELAYED": "Order fulfillment delayed (ERP/OMS)",
 }
 
 # Checks the policy gateway re-evaluates immediately before every consequential action.

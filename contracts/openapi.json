@@ -194,6 +194,11 @@
             "title": "Engagement",
             "type": "integer"
           },
+          "fulfillmentDelayed": {
+            "default": false,
+            "title": "Fulfillmentdelayed",
+            "type": "boolean"
+          },
           "identityKnown": {
             "default": true,
             "title": "Identityknown",
@@ -216,6 +221,11 @@
             "format": "date-time",
             "title": "Observedat",
             "type": "string"
+          },
+          "openOpportunity": {
+            "default": false,
+            "title": "Openopportunity",
+            "type": "boolean"
           },
           "ordered": {
             "default": false,
@@ -415,14 +425,33 @@
         "additionalProperties": false,
         "properties": {
           "adobeProfile": {
-            "pattern": "^[A-Za-z0-9_.:-]{1,96}$",
-            "title": "Adobeprofile",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:-]{1,96}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adobeprofile"
           },
           "customerRef": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
             "title": "Customerref",
             "type": "string"
+          },
+          "dynamicsContact": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dynamicscontact"
           },
           "region": {
             "enum": [
@@ -434,14 +463,28 @@
             "type": "string"
           },
           "salesforceContact": {
-            "pattern": "^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$",
-            "title": "Salesforcecontact",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesforcecontact"
           },
           "shopifyCustomer": {
-            "pattern": "^gid://shopify/Customer/[0-9]+$",
-            "title": "Shopifycustomer",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^gid://shopify/Customer/[0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shopifycustomer"
           },
           "shopifyVariants": {
             "items": {
@@ -454,10 +497,7 @@
         },
         "required": [
           "customerRef",
-          "region",
-          "salesforceContact",
-          "adobeProfile",
-          "shopifyCustomer"
+          "region"
         ],
         "title": "IdentityBinding",
         "type": "object"
@@ -1919,6 +1959,88 @@
         ]
       }
     },
+    "/v2/advertising/performance": {
+      "get": {
+        "description": "Normalized read-only reporting. There is no endpoint that changes media.",
+        "operationId": "advertising_performance_v2_advertising_performance_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "pattern": "^(google_ads|meta|linkedin|synthetic)$",
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "default": "campaign",
+              "pattern": "^(account|campaign|ad_group|keyword|ad)$",
+              "title": "Level",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "title": "Since",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "title": "Until",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Advertising Performance V2 Advertising Performance Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Advertising Performance",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
     "/v2/audit/export": {
       "get": {
         "operationId": "audit_v2_audit_export_get",
@@ -1995,6 +2117,35 @@
           }
         ],
         "summary": "Connectors",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
+    "/v2/connectors/catalog": {
+      "get": {
+        "description": "Capability discovery across all eight integration categories.",
+        "operationId": "connector_catalog_v2_connectors_catalog_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Connector Catalog V2 Connectors Catalog Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Connector Catalog",
         "tags": [
           "Enterprise orchestration"
         ]
@@ -2687,6 +2838,55 @@
           }
         ],
         "summary": "Cancel",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
+    "/v2/workflows/{wid}/delivery": {
+      "get": {
+        "operationId": "workflow_delivery_v2_workflows__wid__delivery_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Workflow Delivery V2 Workflows  Wid  Delivery Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Workflow Delivery",
         "tags": [
           "Enterprise orchestration"
         ]

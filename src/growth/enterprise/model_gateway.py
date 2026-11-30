@@ -22,14 +22,16 @@ def approved_url(url: str, hosts: list[str], allow_internal: bool = False) -> st
     return url.rstrip("/")
 
 
-def bounded_json(client: httpx.Client, method: str, url: str, **kwargs: object) -> object:
+def bounded_json(
+    client: httpx.Client, method: str, url: str, max_bytes: int = 65536, **kwargs: object
+) -> object:
     # Do not retain arbitrary provider responses, auth headers or exception text in telemetry.
     with client.stream(method, url, **kwargs) as response:  # type: ignore[arg-type]
         response.raise_for_status()
         data = bytearray()
         for chunk in response.iter_bytes():
             data.extend(chunk)
-            if len(data) > 65536:
+            if len(data) > max_bytes:
                 raise ValueError("PROVIDER_RESPONSE_TOO_LARGE")
     return json.loads(data)
 

@@ -57,6 +57,7 @@ class EnterpriseService:
         self.db, self.vendor_db, self.region = db, vendor_db, region
         self.context_resolver: Any = None
         self.connector_registry: Any = None
+        self.ad_reporting: Any = None
         self.gateway = gateway or DeterministicGateway()
         self.executor = executor or SyntheticExecutor(vendor_db)
 
@@ -729,6 +730,43 @@ class EnterpriseService:
                 "items": [self._view(session, w) for w in rows[:limit]],
                 "nextCursor": rows[limit - 1].id if len(rows) > limit else None,
             }
+
+    def delivery(self, identity: Principal, wid: str) -> dict[str, Any]:
+        """Read delivery evidence for accepted contact actions and audit each observation.
+
+        Acceptance (a provider receipt) and delivery are different facts; only adapters with
+        an authoritative evidence source report delivered/failed. Others report simulated.
+        """
+        from growth.connectors.journeys import DeliveryEvidence, simulated_evidence
+
+        self.get(identity, wid)
+        with unit(self.db, identity.tenant) as session:
+            customer = self._workflow(session, identity.tenant, wid).customer
+        results = []
+        with unit(self.db, identity.tenant, customer) as session:
+            w = self._workflow(session, identity.tenant, wid)
+            scope = self.scope(w, identity.subject)
+            for a in session.scalars(
+                select(Action).where(Action.tenant == w.tenant, Action.workflow == wid)
+            ):
+                if a.state != "ACCEPTED" or a.tool not in CONTACT_TOOLS:
+                    continue
+                probe = getattr(self.executor, "evidence", None)
+                try:
+                    evidence: DeliveryEvidence = (
+                        probe(scope, a.id, cast(Tool, a.tool), a.parameters)
+                        if probe
+                        else simulated_evidence()
+                    )
+                except (AmbiguousVendorError, RetryableVendorError, PermanentVendorError):
+                    evidence = DeliveryEvidence(
+                        state="unknown", provider="evidence lookup", observedAt=now().isoformat()
+                    )
+                journal(session, scope, "action.delivery", evidence.state.upper())
+                results.append(
+                    {"actionId": a.id, "domain": a.domain, **evidence.model_dump(mode="json")}
+                )
+        return {"workflowId": wid, "evidence": results}
 
     def iter_audit(self, identity: Principal) -> Iterator[dict[str, Any]]:
         with unit(self.db, identity.tenant) as session:

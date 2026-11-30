@@ -86,6 +86,7 @@ def findings(domain: Domain, context: CustomerContext) -> list[str]:
         return [
             "CRITICAL_CASE_OPEN" if context.severeCase else "NO_CRITICAL_CASE",
             *(["RECOVERY_CONFIRMED"] if context.serviceRecovered else []),
+            *(["FULFILLMENT_DELAYED"] if context.fulfillmentDelayed else []),
         ]
     if domain == "Commerce":
         return [
@@ -99,6 +100,7 @@ def findings(domain: Domain, context: CustomerContext) -> list[str]:
             lead_tier(score),
             "STRATEGIC_ACCOUNT" if context.accountTier == "strategic" else "SELF_SERVICE_ACCOUNT",
             *(["SELLER_TASK_EXISTS"] if context.sellerTaskExists else []),
+            *(["OPEN_OPPORTUNITY"] if context.openOpportunity else []),
         ]
     if domain == "Marketing":
         return [

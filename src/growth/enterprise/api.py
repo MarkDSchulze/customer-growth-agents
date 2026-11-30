@@ -27,6 +27,14 @@ def routes(
 ) -> APIRouter:
     router = APIRouter(prefix="/v2", tags=["Enterprise orchestration"])
 
+    def reporting() -> Any:
+        from growth.connectors.advertising import AdReportingRegistry
+
+        # With no configured profiles, only synthetic reporting exists, and only in development.
+        return service.ad_reporting or AdReportingRegistry(
+            "{}", service.region, runtime_mode == "development"
+        )
+
     @router.put("/tenants")
     def provision(body: TenantConfig, identity: Identity) -> dict[str, str]:
         require(identity, "platform_admin")
@@ -50,7 +58,7 @@ def routes(
                 IdentityRecord(
                     tenant=identity.tenant,
                     customer=body.customerRef,
-                    shopify_customer=body.shopifyCustomer,
+                    shopify_customer=body.shopifyCustomer or "",
                     binding=body.model_dump(mode="json"),
                 )
             )
@@ -283,6 +291,109 @@ def routes(
 
         return recommend(body)
 
+    @router.get("/connectors/catalog")
+    def connector_catalog(identity: Identity) -> dict[str, Any]:
+        """Capability discovery across all eight integration categories."""
+        require(identity, "viewer", "operator", "admin", "platform_admin")
+        from growth.connectors.catalog import catalog
+
+        configured = (
+            service.connector_registry.configured(identity.tenant)
+            if service.connector_registry
+            else {}
+        )
+        for name in reporting().available(identity.tenant):
+            configured[
+                {
+                    "google_ads": "google_ads",
+                    "meta": "meta_ads",
+                    "linkedin": "linkedin_ads",
+                    "synthetic": "synthetic_ads",
+                }[name]
+            ] = True
+        configured["synthetic_execution"] = True
+        configured["outcome_ingestion"] = True
+        model = type(service.gateway).__name__
+        configured["microsoft_foundry"] = model == "FoundryGateway"
+        configured["openai_compatible"] = model == "OpenAICompatibleGateway"
+        return catalog(configured)
+
+    @router.get("/advertising/performance")
+    def advertising_performance(
+        identity: Identity,
+        provider: str = Query(pattern="^(google_ads|meta|linkedin|synthetic)$"),
+        level: str = Query(default="campaign", pattern="^(account|campaign|ad_group|keyword|ad)$"),
+        since: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$"),
+        until: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    ) -> dict[str, Any]:
+        """Normalized read-only reporting. There is no endpoint that changes media."""
+        require(identity, "operator", "admin")
+        if "audience_activation" not in identity.purposes:
+            raise DomainError("PURPOSE_DENIED", 403)
+        from uuid import uuid4
+
+        from pydantic import ValidationError
+
+        from growth.adapters import PermanentVendorError, RetryableVendorError
+        from growth.connectors.advertising import CHANNEL, ReportRequest, summarize
+        from growth.enterprise.contracts import Scope
+        from growth.enterprise.storage import digest, journal
+
+        try:
+            request = ReportRequest.model_validate({"level": level, "since": since, "until": until})
+        except ValidationError:
+            raise DomainError("REPORT_WINDOW_INVALID", 422) from None
+        try:
+            rows = reporting().connector(identity.tenant, provider).report(request)
+        except PermanentVendorError as exc:
+            raise DomainError(str(exc) or "REPORTING_REJECTED", 409) from None
+        except RetryableVendorError:
+            raise DomainError("REPORTING_PROVIDER_UNAVAILABLE", 503) from None
+        with unit(service.db, identity.tenant) as session:
+            config = service.config(session, identity.tenant, identity.region)
+            journal(
+                session,
+                Scope(
+                    tenantId=identity.tenant,
+                    region=identity.region,
+                    customerRef="system",
+                    purpose="audience_activation",
+                    correlationId=str(uuid4()),
+                    workflowId=digest([identity.tenant, "reporting", provider, since, until]),
+                    policyVersion=config.policyVersion,
+                    actor=identity.subject,
+                ),
+                "connector.read",
+                f"{provider.upper()}:{level.upper()}:{len(rows)}",
+            )
+        totals = summarize(rows)
+        evidence = None
+        if len(totals) == 1:
+            ((currency, t),) = totals.items()
+            evidence = {
+                "currency": currency,
+                "channel": CHANNEL[provider],
+                "spend": float(t["spend"]),
+                "conversions": int(float(t["conversions"])),
+                # Conversion value approximates contribution; no margin model is applied.
+                "contribution": float(t["conversionValue"]),
+            }
+        return {
+            "provider": provider,
+            "level": level,
+            "rows": [r.model_dump(mode="json") for r in rows[:2000]],
+            "rowCount": len(rows),
+            "totalsByCurrency": totals,
+            "channelEvidence": evidence,
+            "dataClassification": "synthetic" if provider == "synthetic" else "provider_reported",
+            "readOnly": True,
+        }
+
+    @router.get("/workflows/{wid}/delivery")
+    def workflow_delivery(wid: str, identity: Identity) -> dict[str, Any]:
+        require(identity, "operator", "admin")
+        return service.delivery(identity, wid)
+
     @router.get("/connectors")
     def connectors(identity: Identity) -> dict[str, Any]:
         require(identity, "admin", "operator")
@@ -290,6 +401,7 @@ def routes(
             service.config(session, identity.tenant, identity.region)
         return {
             "liveActionsEnabled": False,
+            "reportingProviders": reporting().available(identity.tenant),
             "providers": service.connector_registry.capabilities(identity.tenant)
             if service.connector_registry
             else [

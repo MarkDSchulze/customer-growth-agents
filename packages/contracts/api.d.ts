@@ -412,6 +412,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/advertising/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Advertising Performance
+         * @description Normalized read-only reporting. There is no endpoint that changes media.
+         */
+        get: operations["advertising_performance_v2_advertising_performance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/audit/export": {
         parameters: {
             query?: never;
@@ -458,6 +478,26 @@ export interface paths {
         };
         /** Connectors */
         get: operations["connectors_v2_connectors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/connectors/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Connector Catalog
+         * @description Capability discovery across all eight integration categories.
+         */
+        get: operations["connector_catalog_v2_connectors_catalog_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -724,6 +764,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/workflows/{wid}/delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Workflow Delivery */
+        get: operations["workflow_delivery_v2_workflows__wid__delivery_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/workflows/{wid}/execute": {
         parameters: {
             query?: never;
@@ -893,6 +950,11 @@ export interface components {
              */
             engagement: number;
             /**
+             * Fulfillmentdelayed
+             * @default false
+             */
+            fulfillmentDelayed: boolean;
+            /**
              * Identityknown
              * @default true
              */
@@ -912,6 +974,11 @@ export interface components {
              * Format: date-time
              */
             observedAt: string;
+            /**
+             * Openopportunity
+             * @default false
+             */
+            openOpportunity: boolean;
             /**
              * Ordered
              * @default false
@@ -1019,18 +1086,20 @@ export interface components {
         /** IdentityBinding */
         IdentityBinding: {
             /** Adobeprofile */
-            adobeProfile: string;
+            adobeProfile?: string | null;
             /** Customerref */
             customerRef: string;
+            /** Dynamicscontact */
+            dynamicsContact?: string | null;
             /**
              * Region
              * @enum {string}
              */
             region: "us-east-1" | "eu-west-1" | "ap-southeast-2";
             /** Salesforcecontact */
-            salesforceContact: string;
+            salesforceContact?: string | null;
             /** Shopifycustomer */
-            shopifyCustomer: string;
+            shopifyCustomer?: string | null;
             /** Shopifyvariants */
             shopifyVariants?: string[];
         };
@@ -2010,6 +2079,42 @@ export interface operations {
             };
         };
     };
+    advertising_performance_v2_advertising_performance_get: {
+        parameters: {
+            query: {
+                provider: string;
+                level?: string;
+                since: string;
+                until: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     audit_v2_audit_export_get: {
         parameters: {
             query?: never;
@@ -2053,6 +2158,28 @@ export interface operations {
         };
     };
     connectors_v2_connectors_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    connector_catalog_v2_connectors_catalog_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -2499,6 +2626,39 @@ export interface operations {
         };
     };
     cancel_v2_workflows__wid__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    workflow_delivery_v2_workflows__wid__delivery_get: {
         parameters: {
             query?: never;
             header?: never;

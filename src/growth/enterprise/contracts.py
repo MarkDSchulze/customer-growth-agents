@@ -94,6 +94,9 @@ class CustomerContext(DTO):
     leadFit: int = Field(default=0, ge=0, le=100)
     engagement: int = Field(default=0, ge=0, le=100)
     sellerTaskExists: bool = False
+    # Informational context from CRM / OMS; explained to people, never used for authorization.
+    openOpportunity: bool = False
+    fulfillmentDelayed: bool = False
     products: list[Product] = Field(default_factory=list, max_length=50)
     serviceRecovered: bool = False
     sourceAvailable: bool = True
@@ -202,9 +205,17 @@ class BudgetDraft(DTO):
 class IdentityBinding(DTO):
     customerRef: Ref
     region: Region
-    salesforceContact: str = Field(pattern=r"^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$")
-    adobeProfile: str = Field(pattern=r"^[A-Za-z0-9_.:-]{1,96}$")
-    shopifyCustomer: str = Field(pattern=r"^gid://shopify/Customer/[0-9]+$")
+    # Provider identifiers are optional individually; the tenant's connector template decides
+    # which are required. A binding missing a required identifier resolves no context.
+    salesforceContact: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$"
+    )
+    dynamicsContact: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+    )
+    adobeProfile: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.:-]{1,96}$")
+    shopifyCustomer: str | None = Field(default=None, pattern=r"^gid://shopify/Customer/[0-9]+$")
     shopifyVariants: list[str] = Field(default_factory=list, max_length=50)
 
     @model_validator(mode="after")
