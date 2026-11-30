@@ -184,8 +184,9 @@ def report(core: EnterpriseService, identity: Principal) -> dict[str, Any]:
             reading = (
                 "Service recovery is never withheld, so there is no control group."
                 if purpose == "service_recovery"
-                else "No control group is assigned (holdout fraction is zero); only "
-                "attributed outcomes can be shown."
+                else "No customer in this experiment is in the control group (zero holdout, "
+                "or every eligible customer was assigned to treatment); only attributed "
+                "outcomes can be shown."
             )
         elif (
             min(treatment["n"], control["n"]) < MIN_ARM_SIZE
