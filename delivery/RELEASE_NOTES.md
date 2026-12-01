@@ -27,7 +27,6 @@ Not re-run for this release: the Docker stack, `make test-integration` and the l
 - **Approval by tool:** `requireApprovalTools` (default `activate_approved_audience`) keeps human approval for paid-media audience activation without requiring it for every Marketing journey; `requireApproval` (by domain) defaults to empty. The gateway recheck validates the tool against the domain's tool set.
 - **Console:** Advertising workspace merged into Marketing (paid-media audience eligibility, read-only media reporting, descriptive budget draft); Overview shows four domains and the tagline *Rules you can trust · Reasoning that scales · People in control*.
 - OpenAPI 2.0.0 (`Advertising` removed from domain enums; `requireApprovalTools` added). Upgrade: run `make demo-reset`.
-- Film-production scripts under `video/` are excluded from the product lint.
 
 
 ## 0.5.0 — 2026-11-30 (demonstration release candidate; minor, additive)
