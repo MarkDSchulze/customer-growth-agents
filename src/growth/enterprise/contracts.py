@@ -187,6 +187,23 @@ class Advice(DTO):
     confidence: float = Field(ge=0, le=1)
 
 
+class PersonalizedMessage(DTO):
+    """An approved-template message whose AI-written slots passed deterministic policy (ADR-012)."""
+
+    templateId: Ref
+    templateVersion: Ref
+    # "model:<name>" when a configured model wrote at least one accepted slot, "baseline" for the
+    # deterministic context-aware copy, "default" when every slot is the approved default copy.
+    source: Ref
+    subject: str = Field(max_length=200)
+    body: str = Field(max_length=2000)
+    slots: dict[str, str]
+    personalizedSlots: list[Ref] = Field(default_factory=list)
+    checks: list[Ref]
+    rejected: list[Ref] = Field(default_factory=list)
+    hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class Candidate(DTO):
     domain: Domain
     tool: Tool
@@ -196,6 +213,8 @@ class Candidate(DTO):
     disposition: Literal["eligible", "suppressed", "recommendation"]
     # Positive, deterministic evidence for an eligible candidate. Never grants authority.
     rationale: list[Ref] = Field(default_factory=list, max_length=12)
+    # Journey candidates only: the exact message an approval binds and execution sends.
+    message: PersonalizedMessage | None = None
 
 
 class Decision(DTO):

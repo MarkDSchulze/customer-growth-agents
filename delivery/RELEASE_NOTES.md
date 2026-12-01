@@ -1,5 +1,23 @@
 # Release notes
 
+## 0.7.0 — 2026-12-01 (additive; API 2.0.0 unchanged)
+
+### Added
+- **Governed AI message personalization** (ADR-012). AI reasoning now adapts approved journey messages to the customer's context: the subject, opening, product line and closing slots of an approved template. The greeting, call to action and consent footer stay fixed.
+  - Every slot passes deterministic policy: no offers, prices, urgency, claims, links, profiling disclosure, internal IDs or ineligible products, and a service issue is mentioned only once recovery is confirmed. A slot that fails falls back to approved default copy, and the reason is recorded.
+  - The message is stored in the decision, so approval binds the exact text. It is re-checked just before sending, and a changed context or altered text suppresses the action.
+  - The model receives a minimized brief with no personal data. Without a model, a deterministic context-aware baseline writes the copy.
+- Workflow detail shows the personalized message with AI-written slots highlighted.
+
+### Verification (2026-12-01, this environment)
+| Command | Result |
+|---|---|
+| `make lint` (ruff, mypy, contract drift, console typecheck/lint, AsyncAPI) | Pass |
+| `make test` | 160 passed (3 integration deselected), including 30 in `tests/enterprise/test_messaging.py` |
+| Playwright (4 tests, incl. personalized message card) | 4 passed |
+
+Not re-run for this release: the Docker stack, `make test-integration` and the load test. The running demo images predate 0.7.0; rebuild them to see the message card in the Docker demo.
+
 ## 0.6.0 — 2026-11-30 (breaking for v2 domain values; API 2.0.0)
 
 ### Changed

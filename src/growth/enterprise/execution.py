@@ -24,11 +24,29 @@ class Executor(Protocol):
     def execute(self, scope: Scope, key: str, tool: Tool, payload: dict[str, str]) -> str: ...
 
 
+MESSAGE_KEYS = {"templateVersion", "subject", "body", "messageHash"}
+
+
+def _message_valid(payload: dict[str, str]) -> bool:
+    """A journey payload carries no message (template default copy) or a complete, sealed one."""
+    keys = set(payload) - {"journeyId"}
+    if not keys:
+        return True
+    return (
+        keys == MESSAGE_KEYS
+        and payload["templateVersion"] == "message-templates-v1"
+        and re.fullmatch(r"[0-9a-f]{64}", payload["messageHash"]) is not None
+        and 0 < len(payload["subject"]) <= 200
+        and 0 < len(payload["body"]) <= 2000
+    )
+
+
 def validate_parameters(tool: str, payload: dict[str, str]) -> None:
     valid = {
-        "trigger_approved_journey": set(payload) == {"journeyId"}
+        "trigger_approved_journey": "journeyId" in payload
         and payload.get("journeyId")
-        in {"cart-recovery-v1", "lead-nurture-v1", "service-retention-v1", "onboarding-v1"},
+        in {"cart-recovery-v1", "lead-nurture-v1", "service-retention-v1", "onboarding-v1"}
+        and _message_valid(payload),
         "create_seller_task": payload == {"taskType": "qualified-follow-up"},
         "activate_approved_audience": payload == {"audienceRef": "approved-growth-audience-v1"},
         "publish_product_recommendation": set(payload) == {"productRef"},

@@ -2,6 +2,19 @@ export type DomainName = 'Marketing' | 'Sales' | 'Commerce' | 'Service';
 
 export type Reason = {code: string; category: string; explanation: string};
 
+export type PersonalizedMessage = {
+  templateId: string;
+  templateVersion: string;
+  source: string;
+  subject: string;
+  body: string;
+  slots: Record<string, string>;
+  personalizedSlots: string[];
+  checks: string[];
+  rejected: string[];
+  hash: string;
+};
+
 export type ActionExplanation = {
   domain: DomainName;
   action: string;
@@ -11,6 +24,7 @@ export type ActionExplanation = {
   rationale: string[];
   evidence: string | null;
   approvedBy: string | null;
+  message?: PersonalizedMessage | null;
 };
 
 export type Assessment = {

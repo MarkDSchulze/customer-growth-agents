@@ -25,6 +25,7 @@ from growth.enterprise.contracts import (
 )
 from growth.enterprise.execution import Executor, SyntheticExecutor, validate_parameters
 from growth.enterprise.explain import explain
+from growth.enterprise.messaging import recheck
 from growth.enterprise.models import (
     Action,
     Assignment,
@@ -431,6 +432,27 @@ class EnterpriseService:
         else:
             w.state = "SUPPRESSED"
 
+    @staticmethod
+    def _message(w: Workflow, a: Action) -> dict[str, Any] | None:
+        """The exact message the plan (and any approval) bound for this journey action."""
+        for c in (w.decision or {}).get("candidates", []):
+            if c.get("tool") == a.tool and c.get("parameters") == a.parameters:
+                message = c.get("message")
+                return dict(message) if message else None
+        return None
+
+    def _payload(self, w: Workflow, a: Action) -> dict[str, str]:
+        message = self._message(w, a) if a.tool == "trigger_approved_journey" else None
+        if not message:
+            return dict(a.parameters)
+        return {
+            **a.parameters,
+            "templateVersion": message["templateVersion"],
+            "subject": message["subject"],
+            "body": message["body"],
+            "messageHash": message["hash"],
+        }
+
     def _denied(
         self,
         session: Session,
@@ -460,6 +482,10 @@ class EnterpriseService:
             denied.append("CANDIDATE_CHANGED")
         elif match.disposition != "eligible":
             denied.extend(match.reasonCodes)
+        message = self._message(w, a)
+        if message:
+            # Content policy is re-checked against the current context just before sending.
+            denied.extend(recheck(message, context))
         if config.needs_approval(a.domain, a.tool) and (
             a.approved_hash != w.plan_hash
             or not a.approval_expires
@@ -543,8 +569,9 @@ class EnterpriseService:
                 config = self.config(session, tenant, w.region)
                 scope = self.scope(w)
                 tool = cast(Tool, a.tool)
+                payload = self._payload(w, a)
                 try:
-                    external = self.executor.status(scope, a.id, tool, a.parameters)
+                    external = self.executor.status(scope, a.id, tool, payload)
                 except AmbiguousVendorError:
                     a.state, a.reason = "RECONCILING", "STATUS_UNKNOWN"
                     journal(session, scope, "action.reconcile", "STATUS_UNKNOWN")
@@ -568,10 +595,10 @@ class EnterpriseService:
                 if a.attempts >= 3:
                     a.state, a.reason = "FAILED_REVIEW", "ATTEMPTS_EXHAUSTED"
                     continue
-                validate_parameters(a.tool, a.parameters)
+                validate_parameters(a.tool, payload)
                 a.attempts += 1
                 try:
-                    external = self.executor.execute(scope, a.id, tool, a.parameters)
+                    external = self.executor.execute(scope, a.id, tool, payload)
                 except AmbiguousVendorError:
                     a.state, a.reason = "RECONCILING", "ACK_TIMEOUT"
                 except RetryableVendorError:

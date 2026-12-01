@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import {Check, RefreshCw, Users, X} from 'lucide-react';
 import type {Api} from '../lib/api';
-import type {DeliveryResult, Journey, TraceEvent, Workflow} from '../lib/types';
+import type {DeliveryResult, Journey, PersonalizedMessage, TraceEvent, Workflow} from '../lib/types';
 import {label, time} from '../lib/format';
 import {Badge, DomainChip, StateBadge} from './ui';
 
@@ -119,6 +119,7 @@ export function WorkflowDetail({id, api, close, changed, openCustomer, onError, 
         {a.rationale.length > 0 && <p className="hint">Evidence: {a.rationale.join(' · ')}</p>}
         {a.evidence && <p className="hint">Receipt: <code>{a.evidence}</code></p>}
         {a.approvedBy && <p className="hint">Approved by {a.approvedBy}</p>}
+        {a.message && <MessagePreview m={a.message}/>}
       </li>)}</ul>
       <h3 className="subhead">Domain assessments</h3>
       <div className="assessment-grid">{e.assessments.map(a => <article key={a.domain} className="assessment">
@@ -159,4 +160,27 @@ export function WorkflowDetail({id, api, close, changed, openCustomer, onError, 
       </details>
     </div>
   </section>;
+}
+
+const SOURCE: Record<string, string> = {
+  baseline: 'Written by the deterministic baseline from customer context',
+  default: 'Approved default copy',
+};
+
+function MessagePreview({m}: {m: PersonalizedMessage}) {
+  const written = new Set(m.personalizedSlots.map(name => m.slots[name]).filter(Boolean));
+  const source = SOURCE[m.source] ?? `Written by ${m.source.replace(/^model:/, '')}`;
+  return <figure className="message-preview" aria-label="Personalized message">
+    <figcaption className="hint">
+      Personalized message · template <code>{m.templateId}</code> · {source} · {m.checks.length} policy checks passed
+      {m.rejected.length > 0 && <> · {m.rejected.length} slot(s) reverted to approved copy</>}
+    </figcaption>
+    <p className="message-subject"><b>Subject:</b> <Copy text={m.subject} ai={written.has(m.subject)}/></p>
+    {m.body.split('\n\n').map((para, i) => <p key={i}><Copy text={para} ai={written.has(para)}/></p>)}
+    <p className="hint"><mark>Highlighted</mark> text was adapted to this customer; everything else is fixed template copy. Merge fields such as <code>{'{{firstName}}'}</code> are filled by the delivery system.</p>
+  </figure>;
+}
+
+function Copy({text, ai}: {text: string; ai: boolean}) {
+  return ai ? <mark>{text}</mark> : <>{text}</>;
 }

@@ -1,7 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Literal, Protocol
+from typing import Literal, Protocol, cast
 
 from growth.db import now
 from growth.enterprise.contracts import (
@@ -12,6 +12,7 @@ from growth.enterprise.contracts import (
     Domain,
     TenantConfig,
 )
+from growth.enterprise.messaging import Personalizer, compose
 from growth.enterprise.storage import aware
 
 DOMAINS: tuple[Domain, ...] = ("Service", "Commerce", "Sales", "Marketing")
@@ -297,5 +298,18 @@ def build(
             else ["SERVICE_CONTEXT_UNVERIFIED"],
             ["CRITICAL_CASE_OPEN" if context.severeCase else "RECOVERY_CONFIRMED"],
         )
+    if assess:
+        # Governed personalization (ADR-012): a configured model may write the approved template's
+        # slots; deterministic policy checks every slot. The decision stores the exact message, so
+        # approval binds it and execution re-checks and sends it unchanged.
+        personalizer = cast(Personalizer, advisor) if hasattr(advisor, "personalize") else None
+        candidates = [
+            c.model_copy(
+                update={"message": compose(c.parameters["journeyId"], context, personalizer)}
+            )
+            if c.tool == "trigger_approved_journey" and c.disposition == "eligible"
+            else c
+            for c in candidates
+        ]
     candidates.sort(key=lambda c: (-c.score, c.domain))
     return Plan(candidates, agents)

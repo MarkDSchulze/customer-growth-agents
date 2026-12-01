@@ -64,6 +64,13 @@ test('business stakeholder sees the proposition and the flagship service-aware j
   const maya = await inspect(page, 'Maya Chen Abandoned cart');
   await expect(maya.getByText('2 governed action(s) executed').first()).toBeVisible();
   await expect(maya.getByRole('list', {name: 'Decision flow'}).getByText('order placed')).toBeVisible();
+  // The journey carries a personalized message inside the approved template.
+  const message = maya.getByRole('figure', {name: 'Personalized message'});
+  await expect(message).toBeVisible();
+  await expect(message.getByText(/template cart-recovery-v1/)).toBeVisible();
+  await expect(message.getByText('Hi {{firstName}},')).toBeVisible();
+  await message.scrollIntoViewIfNeeded();
+  await page.screenshot({path: 'test-results/personalized-message.png'});
   expect(errors).toEqual([]);
 });
 

@@ -285,10 +285,18 @@ def reason(code: str | None) -> dict[str, str]:
 def explain(view: dict[str, Any]) -> dict[str, Any]:
     signal = SIGNALS.get(view["signal"])
     decision = view.get("decision") or {}
-    candidates = {c["tool"]: c for c in decision.get("candidates", [])}
+    candidates = decision.get("candidates", [])
     actions = []
     for action in view["actions"]:
-        candidate = candidates.get(action["tool"], {})
+        candidate: dict[str, Any] = next(
+            (
+                c
+                for c in candidates
+                if c["tool"] == action["tool"]
+                and c.get("parameters") == action.get("parameters", c.get("parameters"))
+            ),
+            next((c for c in candidates if c["tool"] == action["tool"]), {}),
+        )
         planned = candidate.get("reasonCodes", [])
         blocked = [] if action["state"] in {"ACCEPTED", "PLANNED"} else [action["reasonCode"]]
         actions.append(
@@ -312,6 +320,7 @@ def explain(view: dict[str, Any]) -> dict[str, Any]:
                 else [FINDINGS.get(code, code) for code in candidate.get("rationale", [])],
                 "evidence": action.get("externalRef"),
                 "approvedBy": action.get("approvedBy"),
+                "message": candidate.get("message"),
             }
         )
     assessments = [

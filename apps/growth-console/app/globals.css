@@ -262,3 +262,7 @@ main { padding: 28px 32px 0; max-width: 1400px; }
 
 .filters .checkbox { display: flex; align-items: center; gap: 6px; align-self: end; height: 36px; }
 .filters .checkbox input { min-width: 0; height: auto; }
+.message-preview { margin: 6px 0 0; border: 1px solid var(--line); border-left: 3px solid var(--violet); border-radius: 8px; padding: 10px 12px; background: var(--surface); display: grid; gap: 6px; font-size: 0.92rem; }
+.message-preview p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-preview mark { background: var(--violet-bg); color: var(--ink); border-radius: 3px; padding: 0 2px; }
+.message-subject { font-weight: 500; }

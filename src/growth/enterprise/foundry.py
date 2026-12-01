@@ -187,6 +187,41 @@ class FoundryGateway:
         span.set_attribute("growth.model.fallback", True)
         return advice, "deterministic-fallback-v3"
 
+    def personalize(self, template_id: str, brief: dict[str, Any]) -> tuple[dict[str, str], str]:
+        """Proposes slot copy under a strict schema; raises on failure (baseline copy is used)."""
+        from growth.enterprise.messaging import PROMPT, parse_slots, slot_schema
+
+        body = {
+            "model": self.deployment,
+            "temperature": 0.3,
+            "max_tokens": 400,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "message_slots",
+                    "strict": True,
+                    "schema": slot_schema(brief),
+                },
+            },
+            "messages": [
+                {"role": "system", "content": PROMPT},
+                {"role": "user", "content": json.dumps(brief)},
+            ],
+        }
+        result = guarded_json(
+            self.client,
+            self.guard,
+            "POST",
+            self.url,
+            params={"api-version": self.api_version},
+            json_body=body,
+            headers=self._headers(),
+        )
+        if not isinstance(result, dict):
+            raise ValueError("MODEL_RESPONSE_INVALID")
+        slots = parse_slots(result["choices"][0]["message"]["content"], brief)
+        return slots, f"foundry:{self.deployment}"
+
 
 def from_settings(config: Any) -> FoundryGateway:
     tokens = None
