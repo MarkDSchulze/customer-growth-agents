@@ -2,7 +2,7 @@
 
 **Growth OS is the AI growth layer for the enterprise.** *Rules you can trust. Reasoning that scales. People in control.*
 
-https://github.com/user-attachments/assets/a3fd712e-5b3e-433e-a791-ff863f17d4b5
+https://github.com/user-attachments/assets/87328fd4-e6fe-455c-9dd8-aa49d803641f
 
 Growth OS is a vendor-neutral intelligence, decisioning and orchestration layer that sits above an enterprise's existing CRM, CDP, marketing, advertising, commerce and service platforms. Four domain agents (**Marketing** including paid media, **Sales, Commerce, Service**) assess each customer signal together; deterministic rules decide what is allowed; durable workflows coordinate execution; people approve what matters. Systems of record stay authoritative.
 
