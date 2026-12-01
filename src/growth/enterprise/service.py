@@ -16,6 +16,7 @@ from growth.enterprise.contracts import (
     SIGNAL_PURPOSE,
     CustomerContext,
     Decision,
+    ModelSelection,
     Purpose,
     Region,
     Scope,
@@ -60,6 +61,9 @@ class EnterpriseService:
         self.connector_registry: Any = None
         self.ad_reporting: Any = None
         self.gateway = gateway or DeterministicGateway()
+        from growth.enterprise.model_registry import ModelRegistry
+
+        self.models = ModelRegistry(self.gateway, "[]", region)
         self.executor = executor or SyntheticExecutor(vendor_db)
 
     def provision(self, config: TenantConfig, actor: str = "platform-bootstrap") -> None:
@@ -71,9 +75,11 @@ class EnterpriseService:
                 if row.region != config.region:
                     raise DomainError("TENANT_REGION_IMMUTABLE")
                 old = TenantConfig.model_validate(row.config)
+                # Model choice is advisory and changed through select_models (ADR-013).
+                advisory = {"simulationEnabled", "reasoningModel", "contentModel"}
                 if old.policyVersion == config.policyVersion and old.model_dump(
-                    exclude={"simulationEnabled"}
-                ) != config.model_dump(exclude={"simulationEnabled"}):
+                    exclude=advisory
+                ) != config.model_dump(exclude=advisory):
                     raise DomainError("POLICY_VERSION_REQUIRED")
                 row.config = config.model_dump(mode="json")
             else:
@@ -95,6 +101,36 @@ class EnterpriseService:
                 actor=actor,
             )
             journal(session, scope, "tenant.policy", "CONFIGURED")
+
+    def select_models(self, identity: Principal, selection: ModelSelection) -> TenantConfig:
+        """Tenant admin chooses approved model profiles; recorded in the audit journal."""
+        if not self.models.allowed(
+            selection.reasoningModel, "reasoning"
+        ) or not self.models.allowed(selection.contentModel, "content"):
+            raise DomainError("MODEL_NOT_APPROVED", 422)
+        with unit(self.db, identity.tenant, exclusive=True) as session:
+            config = self.config(session, identity.tenant, identity.region)
+            row = session.get(Organization, identity.tenant)
+            assert row is not None
+            updated = config.model_copy(update=selection.model_dump())
+            row.config = updated.model_dump(mode="json")
+            scope = Scope(
+                tenantId=config.tenantId,
+                region=config.region,
+                customerRef="system",
+                purpose="cart_recovery",
+                correlationId=str(uuid4()),
+                workflowId=digest([config.tenantId, "models"]),
+                policyVersion=config.policyVersion,
+                actor=identity.subject,
+            )
+            journal(
+                session,
+                scope,
+                "tenant.models",
+                f"{selection.reasoningModel}|{selection.contentModel}"[:96],
+            )
+            return updated
 
     def observe(self, tenant: str, wid: str) -> str:
         with unit(self.db, tenant) as session:
@@ -331,7 +367,14 @@ class EnterpriseService:
                 return dict(w.decision)
             config = self.config(session, tenant, w.region)
             context = self.context(session, w)
-            plan = build(w.signal, w.purpose, context, config, self.gateway)
+            plan = build(
+                w.signal,
+                w.purpose,
+                context,
+                config,
+                cast(ModelGateway, self.models.gateway(config.reasoningModel)),
+                writer=self.models.gateway(config.contentModel),
+            )
             experiment = f"{w.purpose}:{w.policy}"
             assigned = session.get(Assignment, (tenant, experiment, customer))
             if not assigned:

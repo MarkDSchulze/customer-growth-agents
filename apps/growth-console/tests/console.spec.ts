@@ -157,6 +157,13 @@ test('four distinct domain workspaces, measurement honesty and integrations', as
   await expect(page.locator('.connector-row', {hasText: 'Braze'}).getByText('interface defined')).toBeVisible();
   await page.locator('.connector-row', {hasText: 'Microsoft Dynamics 365'}).getByText('Contract details').click();
   await expect(page.getByText('Opportunity, forecast or pipeline mutation')).toBeVisible();
+  // Tenant model choice: reasoning and content models from the approved catalog.
+  await expect(page.getByLabel('Reasoning (next best action)')).toHaveValue('platform-default');
+  await page.getByLabel('Content (message copy in approved templates)').selectOption('deterministic');
+  await page.getByRole('button', {name: 'Save selection'}).click();
+  await expect(page.getByRole('status').filter({hasText: 'Model selection saved'})).toBeVisible();
+  await page.getByRole('heading', {name: 'AI models'}).scrollIntoViewIfNeeded();
+  await page.screenshot({path: 'test-results/models.png'});
   await accessible(page);
 
   await nav(page, 'Recovery v1').click();

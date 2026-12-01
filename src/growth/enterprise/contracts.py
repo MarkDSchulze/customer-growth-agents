@@ -78,6 +78,10 @@ class TenantConfig(DTO):
     requireApproval: list[Domain] = Field(default_factory=approval_defaults)
     requireApprovalTools: list[Tool] = Field(default_factory=approval_tool_defaults)
     simulationEnabled: bool = False
+    # Approved model profiles chosen by the tenant (ADR-013): one advises, one writes message
+    # copy inside approved templates. Neither grants authority; deterministic policy decides.
+    reasoningModel: Ref = "platform-default"
+    contentModel: Ref = "platform-default"
 
     @model_validator(mode="before")
     @classmethod
@@ -108,6 +112,8 @@ class TenantConfig(DTO):
 
 class Product(DTO):
     productRef: Ref
+    # Customer-facing catalog name, used in approved message copy (ADR-012).
+    name: str | None = Field(default=None, max_length=80, pattern=r"^[\w .,'&°/()+-]+$")
     inStock: bool
     entitled: bool = True
     priceCurrent: bool = True
@@ -202,6 +208,11 @@ class PersonalizedMessage(DTO):
     checks: list[Ref]
     rejected: list[Ref] = Field(default_factory=list)
     hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class ModelSelection(DTO):
+    reasoningModel: Ref
+    contentModel: Ref
 
 
 class Candidate(DTO):

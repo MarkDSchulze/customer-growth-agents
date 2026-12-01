@@ -516,6 +516,27 @@
         "title": "KillCommand",
         "type": "object"
       },
+      "ModelSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "contentModel": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "Contentmodel",
+            "type": "string"
+          },
+          "reasoningModel": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "Reasoningmodel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reasoningModel",
+          "contentModel"
+        ],
+        "title": "ModelSelection",
+        "type": "object"
+      },
       "OutcomeEvent": {
         "additionalProperties": false,
         "description": "Authoritative business outcome (order, conversion, renewal) from a system of record.",
@@ -643,6 +664,19 @@
           "inStock": {
             "title": "Instock",
             "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[\\w .,'&\u00b0/()+-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "priceCurrent": {
             "default": true,
@@ -866,6 +900,12 @@
             "title": "Contacthours",
             "type": "integer"
           },
+          "contentModel": {
+            "default": "platform-default",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "Contentmodel",
+            "type": "string"
+          },
           "enabled": {
             "default": true,
             "title": "Enabled",
@@ -889,6 +929,12 @@
             "default": "enterprise-policy-v1",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
             "title": "Policyversion",
+            "type": "string"
+          },
+          "reasoningModel": {
+            "default": "platform-default",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "Reasoningmodel",
             "type": "string"
           },
           "region": {
@@ -1002,7 +1048,7 @@
   },
   "info": {
     "title": "Customer Growth Agents",
-    "version": "2.0.0"
+    "version": "2.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2335,6 +2381,85 @@
           }
         ],
         "summary": "Measurement",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
+    "/v2/models": {
+      "get": {
+        "description": "Approved model profiles and this tenant's choice. No endpoints or credentials.",
+        "operationId": "models_v2_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Models V2 Models Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Models",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
+    "/v2/models/selection": {
+      "put": {
+        "operationId": "select_models_v2_models_selection_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Select Models V2 Models Selection Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Select Models",
         "tags": [
           "Enterprise orchestration"
         ]

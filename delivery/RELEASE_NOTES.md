@@ -1,6 +1,6 @@
 # Release notes
 
-## 0.7.0 — 2026-12-01 (additive; API 2.0.0 unchanged)
+## 0.7.0 — 2026-12-01 (additive; API 2.1.0)
 
 ### Added
 - **Governed AI message personalization** (ADR-012). AI reasoning now adapts approved journey messages to the customer's context: the subject, opening, product line and closing slots of an approved template. The greeting, call to action and consent footer stay fixed.
@@ -8,13 +8,15 @@
   - The message is stored in the decision, so approval binds the exact text. It is re-checked just before sending, and a changed context or altered text suppresses the action.
   - The model receives a minimized brief with no personal data. Without a model, a deterministic context-aware baseline writes the copy.
 - Workflow detail shows the personalized message with AI-written slots highlighted.
+- **Choose your AI models** (ADR-013). Tenants pick, from an operator-approved catalog, the model that does reasoning and the model that writes message copy. The catalog shows tier and declared price, and the baseline and the deployment default are always available. `GET /v2/models` and `PUT /v2/models/selection` (admin, audited) are new, and Integrations → AI models is the console view. Profiles are region-bound, credentials stay in the secret store, and a model never gains authority.
+- Products carry an optional customer-facing `name`, which is used in message copy. Demo story E: Daniel's cart now holds a Ridgeline E-Mountain Bike.
 
 ### Verification (2026-12-01, this environment)
 | Command | Result |
 |---|---|
 | `make lint` (ruff, mypy, contract drift, console typecheck/lint, AsyncAPI) | Pass |
-| `make test` | 160 passed (3 integration deselected), including 30 in `tests/enterprise/test_messaging.py` |
-| Playwright (4 tests, incl. personalized message card) | 4 passed |
+| `make test` | 169 passed (3 integration deselected), including 30 in `test_messaging.py` and 8 in `test_model_selection.py` |
+| Playwright (4 tests, incl. personalized message card and model selection) | 4 passed |
 
 Not re-run for this release: the Docker stack, `make test-integration` and the load test. The running demo images predate 0.7.0; rebuild them to see the message card in the Docker demo.
 

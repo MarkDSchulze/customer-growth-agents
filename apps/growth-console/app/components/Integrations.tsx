@@ -3,6 +3,7 @@ import type {Api, Workspace} from '../lib/api';
 import type {ConnectorCatalog, ConnectorInfo} from '../lib/types';
 import {label} from '../lib/format';
 import {Badge, Empty, Panel} from './ui';
+import {Models} from './Models';
 
 const MATURITY_TONE: Record<string, string> = {
   interface_defined: 'gray', mock_implemented: 'blue', sandbox_integrated: 'violet',
@@ -53,6 +54,7 @@ export function Integrations({data, api, onError}: {data: Workspace; api: Api; o
   }, [api, onError]);
   const categories = Object.entries(catalog?.categories ?? {}).filter(([key]) => !category || key === category);
   return <>
+    <Models api={api} onError={onError}/>
     <Panel title="Execution mode" subtitle="Where governed actions go">
       <dl className="facts">
         <dt>Live customer actions</dt><dd>Disabled</dd>

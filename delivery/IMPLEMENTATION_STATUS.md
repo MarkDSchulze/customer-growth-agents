@@ -1,4 +1,4 @@
-# Implementation status — 2026-12-01 (v0.7.0: governed message personalization, ADR-012; four domains, ADR-011)
+# Implementation status — 2026-12-01 (v0.7.0: governed message personalization, ADR-012; tenant model choice, ADR-013; four domains, ADR-011)
 
 Growth OS is a runnable, synthetic-data reference implementation of a governed four-domain growth platform. It is not production-certified. This file separates what was executed from what still needs external validation.
 
@@ -8,6 +8,7 @@ Growth OS is a runnable, synthetic-data reference implementation of a governed f
 |---|---|---|
 | Four domains (ADR-011) | Marketing journeys and paid-media audiences (audience activation needs human approval), Sales tasks with Priority A/B/C and routing, Commerce recommendations with order/inventory/price checks, Service recovery tasks; domain-specific deterministic assessments | `tests/enterprise/test_workflows.py`, `test_scenarios.py` |
 | Message personalization (ADR-012) | AI-written slots inside approved journey templates; deterministic content policy per slot with fallback to approved copy; message bound to the decision and approval; rechecked against current context before sending; minimized model brief with no personal data; deterministic baseline when no model is configured | `tests/enterprise/test_messaging.py` |
+| Model choice (ADR-013) | Operator-approved, region-bound model catalog; tenant selects reasoning and content models (audited); deterministic baseline and deployment default always available; no credentials or endpoints exposed | `tests/enterprise/test_model_selection.py`, API test |
 | Cross-domain decisions | Service suppresses promotion everywhere; Commerce informs Marketing; product interest informs Commerce and Sales; lead informs Sales and Marketing; case resolution re-enables retention only after the service system confirms recovery | Demo stories A–I, API journey test, browser flagship test |
 | Policy gateway | Execution-time recheck of tenant, region, identity version, purpose, consent, critical case, orders, inventory, price, entitlement, frequency, approval, policy version, kill switches, tool allow-list; fail-closed on unknown or stale context | Revalidation, isolation and kill-switch tests |
 | Reliability | Event and aggregate deduplication, stable action keys, transactional outbox, bounded retries, lost-ack and unknown-status reconciliation, replay without duplicate receipts, crash recovery | Fault and concurrency tests |

@@ -69,6 +69,14 @@ CATALOG: list[ProductRecord] = [
         "sku-down-quilt-20", "Down Quilt 20°F", "Sleep", Decimal("319.00"), 14, Decimal("0.36")
     ),
     ProductRecord(
+        "sku-ridgeline-ebike",
+        "Ridgeline E-Mountain Bike",
+        "Bikes",
+        Decimal("3899.00"),
+        6,
+        Decimal("0.27"),
+    ),
+    ProductRecord(
         "sku-trek-poles", "Carbon Trek Poles", "Accessories", Decimal("119.00"), 57, Decimal("0.41")
     ),
     ProductRecord(
@@ -153,6 +161,7 @@ def products(*skus: str) -> list[dict[str, Any]]:
     return [
         {
             "productRef": s,
+            "name": PRODUCTS[s].name,
             "inStock": PRODUCTS[s].stock > 0,
             "entitled": True,
             "priceCurrent": True,
@@ -203,21 +212,21 @@ STORIES: list[Story] = [
             {"signal": "service_risk", "context": {"severeCase": True}},
             {
                 "signal": "cart_abandoned",
-                "context": {"severeCase": True, "products": products("sku-down-quilt-20")},
+                "context": {"severeCase": True, "products": products("sku-ridgeline-ebike")},
             },
             {
                 "signal": "case_resolved",
                 "context": {
                     "severeCase": False,
                     "serviceRecovered": True,
-                    "products": products("sku-down-quilt-20"),
+                    "products": products("sku-ridgeline-ebike"),
                 },
-                "after": ("retention_renewed", "319.00", "114.84"),
+                "after": ("retention_renewed", "3899.00", "1052.73"),
             },
         ],
         ("service_recovery", "cart_recovery"),
         case=CaseRecord("case-20418", "Tent delivered with a broken pole", "critical", "resolved"),
-        cart=("sku-down-quilt-20",),
+        cart=("sku-ridgeline-ebike",),
     ),
     Story(
         "F",

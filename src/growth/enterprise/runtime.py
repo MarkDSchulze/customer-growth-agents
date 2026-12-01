@@ -27,6 +27,11 @@ def create_service(config: Settings) -> EnterpriseService:
         region=config.region,
         gateway=gateway,
     )
+    from growth.enterprise.model_registry import ModelRegistry
+
+    service.models = ModelRegistry(
+        service.gateway, config.model_profiles.get_secret_value(), config.region
+    )
 
     from growth.connectors.advertising import AdReportingRegistry
 

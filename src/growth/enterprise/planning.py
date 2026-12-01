@@ -149,6 +149,7 @@ def build(
     tenant: TenantConfig,
     gateway: ModelGateway,
     assess: bool = True,
+    writer: object | None = None,
 ) -> Plan:
     # Only minimized typed facts cross the model boundary. Models never supply tools or recipients.
     facts = {
@@ -302,7 +303,9 @@ def build(
         # Governed personalization (ADR-012): a configured model may write the approved template's
         # slots; deterministic policy checks every slot. The decision stores the exact message, so
         # approval binds it and execution re-checks and sends it unchanged.
-        personalizer = cast(Personalizer, advisor) if hasattr(advisor, "personalize") else None
+        # The tenant's content model writes copy; the deterministic baseline if it has none.
+        source = advisor if writer is None or advisor is not gateway else writer
+        personalizer = cast(Personalizer, source) if hasattr(source, "personalize") else None
         candidates = [
             c.model_copy(
                 update={"message": compose(c.parameters["journeyId"], context, personalizer)}

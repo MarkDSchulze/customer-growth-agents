@@ -199,3 +199,27 @@ def test_budget_recommendations_cannot_authorize_spend():
     result = recommend(draft)
     assert sum(Decimal(a["proposedBudget"]) for a in result["allocations"]) == Decimal("100.01")
     assert result["executionSupported"] is False and result["humanApprovalRequired"] is True
+
+
+def test_model_catalog_and_selection_api(enterprise):
+    from growth.engine import GrowthEngine
+    from growth.policy import Policy
+
+    legacy = GrowthEngine(
+        enterprise.db, enterprise.vendor_db, Policy.load("workflows/agent-policies.yaml")
+    )
+    app = create_app(Settings(auth_secret=SECRET), legacy)
+    with TestClient(app, headers={"Authorization": "Bearer " + token()}) as client:
+        client.post("/v2/simulation/demo")
+        models = client.get("/v2/models").json()
+        assert models["selection"] == {
+            "reasoningModel": "platform-default",
+            "contentModel": "platform-default",
+        }
+        assert {p["id"] for p in models["profiles"]} >= {"deterministic", "platform-default"}
+        chosen = {"reasoningModel": "deterministic", "contentModel": "deterministic"}
+        assert client.put("/v2/models/selection", json=chosen).json() == chosen
+        bad = client.put("/v2/models/selection", json={**chosen, "contentModel": "nope"})
+        assert bad.status_code == 422
+        viewer = {"Authorization": "Bearer " + token(role="viewer")}
+        assert client.put("/v2/models/selection", json=chosen, headers=viewer).status_code == 403

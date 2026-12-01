@@ -11,6 +11,7 @@ from growth.enterprise.contracts import (
     BudgetDraft,
     CustomerContext,
     IdentityBinding,
+    ModelSelection,
     OutcomeEvent,
     SignalEvent,
     TenantConfig,
@@ -143,6 +144,26 @@ def routes(
                 "execution": execution,
                 "liveActionsEnabled": False,
             }
+
+    @router.get("/models")
+    def models(identity: Identity) -> dict[str, Any]:
+        """Approved model profiles and this tenant's choice. No endpoints or credentials."""
+        require(identity, "viewer", "operator", "admin", "platform_admin")
+        with unit(service.db, identity.tenant) as session:
+            config = service.config(session, identity.tenant, identity.region)
+        return {
+            "profiles": service.models.catalog(),
+            "selection": {
+                "reasoningModel": config.reasoningModel,
+                "contentModel": config.contentModel,
+            },
+        }
+
+    @router.put("/models/selection")
+    def select_models(body: ModelSelection, identity: Identity) -> dict[str, str]:
+        require(identity, "admin")
+        updated = service.select_models(identity, body)
+        return {"reasoningModel": updated.reasoningModel, "contentModel": updated.contentModel}
 
     @router.put("/simulation/context")
     def fixture(body: CustomerContext, identity: Identity) -> dict[str, str]:
@@ -336,9 +357,9 @@ def routes(
             ] = True
         configured["synthetic_execution"] = True
         configured["outcome_ingestion"] = True
-        model = type(service.gateway).__name__
-        configured["microsoft_foundry"] = model == "FoundryGateway"
-        configured["openai_compatible"] = model == "OpenAICompatibleGateway"
+        providers = service.models.providers()
+        configured["microsoft_foundry"] = "azure_foundry" in providers
+        configured["openai_compatible"] = "openai_compatible" in providers
         return catalog(configured)
 
     @router.get("/advertising/performance")

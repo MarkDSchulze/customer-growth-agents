@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from growth.enterprise.contracts import CustomerContext, PersonalizedMessage
+from growth.enterprise.contracts import CustomerContext, PersonalizedMessage, Product
 
 TEMPLATE_VERSION = "message-templates-v1"
 MERGE_FIELDS = {
@@ -165,6 +165,10 @@ def product_name(ref: str) -> str:
     )
 
 
+def display_name(product: Product) -> str:
+    return product.name or product_name(product.productRef)
+
+
 class Personalizer(Protocol):
     def personalize(
         self, template_id: str, brief: dict[str, Any]
@@ -186,7 +190,7 @@ def brief(template: Template, context: CustomerContext) -> dict[str, Any]:
             "alreadyOrdered": context.ordered,
             "businessBuyer": context.accountTier == "strategic",
             "highlyEngaged": context.engagement >= 60,
-            "eligibleProducts": [product_name(p.productRef) for p in eligible][:3],
+            "eligibleProducts": [display_name(p) for p in eligible][:3],
         },
         "rules": [
             "Write only the named slots in plain, conversational English, 1-2 sentences each.",
@@ -214,7 +218,7 @@ def check_slot(text: str, slot: Slot, context: CustomerContext) -> list[str]:
         problems.append("MARKUP_OR_UNKNOWN_FIELD")
     if SERVICE_WORDS.search(text) and not context.serviceRecovered:
         problems.append("SERVICE_CONTEXT")
-    named = {product_name(p.productRef).lower(): p for p in context.products}
+    named = {display_name(p).lower(): p for p in context.products}
     eligible = [n for n, p in named.items() if p.inStock and p.entitled and p.priceCurrent]
     if slot.name == "product" and text and not any(n in text.lower() for n in eligible):
         problems.append("PRODUCT_NOT_ELIGIBLE")

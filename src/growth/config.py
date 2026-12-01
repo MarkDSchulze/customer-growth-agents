@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     model_region: str = ""
     model_api_key: SecretStr = SecretStr("")
     model_allowed_hosts: list[str] = []
+    # Approved model profiles tenants may choose from (ADR-013), JSON list with credentials;
+    # never logged or returned by the API.
+    model_profiles: SecretStr = SecretStr("[]")
     # Microsoft Foundry: model_base_url is the resource endpoint, model_name the deployment
     # and model_region the Azure region, which must be bound to the runtime region.
     foundry_auth: Literal["api_key", "entra"] = "api_key"

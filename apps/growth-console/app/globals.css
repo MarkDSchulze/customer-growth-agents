@@ -266,3 +266,4 @@ main { padding: 28px 32px 0; max-width: 1400px; }
 .message-preview p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .message-preview mark { background: var(--violet-bg); color: var(--ink); border-radius: 3px; padding: 0 2px; }
 .message-subject { font-weight: 500; }
+.filters .filter-action { align-self: end; }

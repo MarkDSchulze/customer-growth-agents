@@ -210,3 +210,22 @@ export type Directory = {
   cases: {customerRef: string; name: string; ref: string; subject: string; severity: string; status: string}[];
   campaigns: {ref: string; name: string; channel: string}[];
 };
+
+export type ModelProfile = {
+  id: string;
+  label: string;
+  provider: 'builtin' | 'openai_compatible' | 'azure_foundry';
+  model: string;
+  region: string;
+  tier: 'baseline' | 'efficient' | 'balanced' | 'frontier';
+  inputPricePerMTok: string | null;
+  outputPricePerMTok: string | null;
+  currency: string;
+  uses: ('reasoning' | 'content')[];
+  description: string;
+};
+
+export type ModelCatalog = {
+  profiles: ModelProfile[];
+  selection: {reasoningModel: string; contentModel: string};
+};
