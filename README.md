@@ -1,21 +1,32 @@
 # Growth OS
 
-**Enterprise AI Growth & Customer Experience Platform** — *Rules you can trust. Reasoning that scales. People in control.*
+**Growth OS is the AI growth layer for the enterprise.** *Rules you can trust. Reasoning that scales. People in control.*
+
+[![Watch: Growth OS in 2 minutes](docs/media/growth-os-intro-poster.jpg)](docs/media/growth-os-intro.mp4)
+
+*Click the image to watch the 2-minute introduction ([download MP4](docs/media/growth-os-intro.mp4)).*
 
 Growth OS is a vendor-neutral intelligence, decisioning and orchestration layer that sits above an enterprise's existing CRM, CDP, marketing, advertising, commerce and service platforms. Four domain agents (**Marketing** including paid media, **Sales, Commerce, Service**) assess each customer signal together; deterministic rules decide what is allowed; durable workflows coordinate execution; people approve what matters. Systems of record stay authoritative.
 
-Version 0.5 is a demonstration release candidate: a deterministic synthetic enterprise (Summit & Pine) with fourteen named customer stories and a measured experiment cohort, one-command reset, all six lifecycle stages, distinct functional workspaces for each domain, and Docker-based durable-stack and infrastructure verification. Version 0.4 added a vendor-neutral connector contract and integrations (Journey Optimizer, Google Ads, Meta, LinkedIn, Microsoft Foundry, Dynamics 365, ERP bridge). Version 0.3 added domain-specific assessments, plain-language decision explanations, outcome capture and honest experiment measurement, nine cross-domain customer stories and a rebuilt operator console. The implementation is runnable and tested with synthetic data; account-specific sandbox acceptance, production load, recovery and business approvals remain release gates. See [implementation status](delivery/IMPLEMENTATION_STATUS.md) and [release notes](delivery/RELEASE_NOTES.md).
+Version 0.7 adds **governed AI message personalization**: AI adapts approved journey messages to each customer's context inside the template's marked slots, every line is checked by deterministic policy before it can be approved or sent, and anything that fails falls back to approved copy ([ADR-012](architecture/adr/012-governed-message-personalization.md)). Each business also **chooses its AI models**, one for reasoning and one for writing, from an operator-approved, region-bound catalog, trading intelligence against price without giving any model authority ([ADR-013](architecture/adr/013-tenant-model-selection.md)). Earlier releases added the four-domain model with paid media in Marketing (0.6), a deterministic demo enterprise with fourteen customer stories and one-command reset (0.5), a vendor-neutral connector contract and integrations (0.4), and decision explanations, outcome capture and honest measurement (0.3). The implementation is runnable and tested with synthetic data; account-specific sandbox acceptance, production load, recovery and business approvals remain release gates. See [implementation status](delivery/IMPLEMENTATION_STATUS.md) and [release notes](delivery/RELEASE_NOTES.md).
 
-![Enterprise overview](docs/enterprise.png)
+## The product
+
+| | |
+|---|---|
+| ![Enterprise overview](docs/media/console-overview.png) | ![Decision flow for one customer](docs/media/console-decision.png) |
+| **Overview.** Rules, AI reasoning, orchestration and people, counted from the workspace. | **Decision flow.** Every signal from origin through domain assessment, policy, approval, execution and outcome. |
+| ![Personalized message inside an approved template](docs/media/console-message.png) | ![Choose the AI models for reasoning and content](docs/media/console-models.png) |
+| **Governed personalization.** AI-adapted lines are highlighted; the greeting, call to action and footer stay fixed. | **AI models.** Choose the approved model that reasons and the one that writes, for the intelligence and price you want. |
 
 ## How a decision works
 
 1. A signal arrives (cart abandoned, lead submitted, audience requested, product interest, order fulfilled, service risk, case resolved) and is deduplicated.
 2. Identity, purpose and context are resolved from systems of record (synthetic fixtures locally).
 3. Service and Commerce assess constraints first; Sales and Marketing propose within them.
-4. Each candidate gets deterministic eligibility, reason codes and positive rationale; optional model advice is bounded and never authorizes anything.
+4. Each candidate gets deterministic eligibility, reason codes and positive rationale; optional model advice is bounded and never authorizes anything. Eligible journeys get a personalized message written inside the approved template and checked by deterministic content policy.
 5. Customers are assigned to treatment or control; tenant policy may require human approval.
-6. Immediately before execution the policy gateway rechecks everything; only typed tools with fixed payloads and stable idempotency keys reach an adapter.
+6. Immediately before execution the policy gateway rechecks everything, including the stored message against current context; only typed tools with fixed payloads and stable idempotency keys reach an adapter.
 7. Receipts, audit records and later outcomes are recorded; measurement labels evidence strength.
 
 ## Run
@@ -47,7 +58,7 @@ Docker helpers: `make docker-start` starts a daemon where only the binaries are 
 | Order fulfilled | Approved onboarding journey; a delayed fulfillment instead creates a proactive Service task and holds promotion |
 | Case resolved | Service follow-up and approved retention journey |
 
-Service and Commerce assess constraints before the other planners. Each agent records deterministic findings (for example "Critical service case open", "Priority A lead", "No eligible product"), and every workflow carries a business explanation: the opportunity, participating domains, recommendation, why it was eligible or suppressed, whether approval was needed, the receipt and the next step. Optional model advice receives bounded boolean/numeric facts and produces schema-validated recommendations; deterministic policy controls every tool. No model grants eligibility, modifies budgets, sets prices, invents discounts or sends free-form messages. Paid-media budget drafts are descriptive and have no execution endpoint.
+Service and Commerce assess constraints before the other planners. Each agent records deterministic findings (for example "Critical service case open", "Priority A lead", "No eligible product"), and every workflow carries a business explanation: the opportunity, participating domains, recommendation, why it was eligible or suppressed, whether approval was needed, the receipt and the next step. Optional model advice receives bounded boolean/numeric facts and produces schema-validated recommendations; deterministic policy controls every tool. No model grants eligibility, modifies budgets, sets prices, invents discounts or sends free-form messages; a model may only write the marked slots of an approved template, and every slot must pass deterministic content policy. Paid-media budget drafts are descriptive and have no execution endpoint.
 
 Before effects, the gateway rechecks current identity version, purpose, consent, severe service cases, orders, inventory, entitlements, price freshness, contact frequency, policy version, approval and tenant/global switches. Ambiguous acknowledgements reconcile authoritative receipts. Audit chains, idempotency keys, transactional outbox and stable Temporal workflow generations survive retries and replay.
 
@@ -61,7 +72,7 @@ Before effects, the gateway rechecks current identity version, purpose, consent,
 | Customers | One customer's signals, decisions, outcomes and experiment assignments over time |
 | Governance | Kill switch, tenant policy, pending approvals, suppression reasons, gateway checks, audit export |
 | Measurement | Operational metrics separated from business outcomes; evidence level per experiment |
-| Integrations | Connector capabilities and limits, execution mode |
+| Integrations | AI model choice for reasoning and content, connector capabilities and limits, execution mode |
 | Audit | Hash-chained tenant audit trail |
 
 ## Measurement
@@ -74,7 +85,7 @@ Integrations are optional, vendor-neutral and allow-listed. The core product run
 
 | Category | Implemented (sandbox integrated unless noted) | Interface defined |
 |---|---|---|
-| AI runtimes | Microsoft Foundry, OpenAI-compatible endpoint (advice only; deterministic fallback) | — |
+| AI runtimes | Microsoft Foundry, OpenAI-compatible endpoint (advice and in-template copy; per-tenant model choice; deterministic fallback) | — |
 | CRM and Sales | Salesforce **or** Dynamics 365 per tenant: context and opt-in sandbox task upsert; no pipeline mutation | — |
 | Identity and CDP | Adobe Experience Platform purpose and consent | Real-Time CDP activation, Customer Insights - Data |
 | Marketing execution | Adobe Journey Optimizer (approved journeys, reconciliation, delivery evidence); synthetic adapter (mock) | Salesforce Marketing Cloud, Braze, Customer Insights - Journeys |
@@ -118,4 +129,4 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm test --prefix apps/growth-c
 | `deployment/helm/`, `infrastructure/aws/` | Regional deployment foundation |
 | `tests/`, `delivery/` | Verification, operating procedures and acceptance evidence |
 
-The supplied [PRD](PRD.md), [architecture](ARCHITECTURE.md), [data model](DATA_MODEL.md), [implementation plan](IMPLEMENTATION_PLAN.md) and [repository guidance](AGENTS.md) remain design context. [ADR-008](architecture/adr/008-regional-enterprise-core.md), [ADR-009](architecture/adr/009-explanations-and-outcome-measurement.md) and [ADR-010](architecture/adr/010-connector-contract.md) describe this implementation and its production boundaries.
+The supplied [PRD](PRD.md), [architecture](ARCHITECTURE.md), [data model](DATA_MODEL.md), [implementation plan](IMPLEMENTATION_PLAN.md) and [repository guidance](AGENTS.md) remain design context. [ADR-008](architecture/adr/008-regional-enterprise-core.md) through [ADR-013](architecture/adr/013-tenant-model-selection.md) describe this implementation and its production boundaries.
