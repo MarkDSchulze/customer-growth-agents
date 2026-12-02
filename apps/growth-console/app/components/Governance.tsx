@@ -33,6 +33,18 @@ export function Governance({data, open, toggleKill, exportAudit, busy}: {
         </dl> : <Empty>Not provisioned.</Empty>}
       </Panel>
     </div>
+    <Panel title="Approved offers" subtitle="Defined by the business; AI can choose one for an eligible customer but never create or change it">
+      {t?.offers?.length ? <ul className="connector-list">{t.offers.map(o => <li key={o.id} className="connector-row">
+        <div className="row"><strong>{o.name} <code>{o.id}</code></strong>
+          <span className="chips">
+            {(o.requiresApproval || Number(o.costRate) >= Number(t.offerApprovalCostRate ?? 1)) && <Badge tone="amber">Human approval</Badge>}
+            <code>{o.journeys.join(', ')}</code>
+          </span></div>
+        <p>“{o.text}”</p>
+        <p className="hint">Audience: {o.audiences.join(', ')} · cost {percent(Number(o.costRate), 0)} of order value · keeps at least {percent(Number(o.minMarginRate), 0)} margin · budget {o.maxGrants} customers · at most one offer per customer every {o.maxPerCustomerDays} days · {percent(o.holdoutFraction, 0)} held out to measure the effect{o.validUntil ? ` · until ${o.validUntil.slice(0, 10)}` : ''}</p>
+      </li>)}</ul> : <Empty>No approved offers. Journeys go without offers.</Empty>}
+      <p className="footnote">Rules check consent, open service cases, recent orders, audience, margin floor, budget, frequency and validity before an offer is considered, and again just before sending. Offers costing {percent(Number(t?.offerApprovalCostRate ?? 0.15), 0)} or more of order value wait for a person.</p>
+    </Panel>
     <Panel title="Human approvals" subtitle="Approvals bind to the exact plan hash; requesters cannot approve their own plans">
       {pending.length ? <ul className="decision-list">{pending.map(w => <li key={w.workflowId}>
         <div><strong>{w.explanation.title}</strong> · {nameOf(data, w.customerRef)}</div><p>{w.explanation.actions.map(a => a.action).join('; ')}</p>

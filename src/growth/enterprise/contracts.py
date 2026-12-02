@@ -62,6 +62,35 @@ def approval_tool_defaults() -> list[Tool]:
     return ["activate_approved_audience"]
 
 
+OfferAudience = Literal["any", "hesitant", "engaged", "business"]
+ANY_AUDIENCE: tuple[OfferAudience, ...] = ("any",)
+
+
+class Offer(DTO):
+    """A business-approved offer (ADR-014). AI may choose it, never create or change it."""
+
+    id: Ref
+    name: str = Field(min_length=1, max_length=60)
+    # The exact approved customer-facing wording, inserted into the message verbatim.
+    text: str = Field(min_length=1, max_length=160, pattern=r"^[^{}<>]+$")
+    # Share of order value the offer gives away (0.10 for 10% off), used for the margin floor.
+    costRate: Decimal = Field(ge=0, le=1)
+    # Product contribution margin that must remain after the offer.
+    minMarginRate: Decimal = Field(default=Decimal("0.20"), ge=0, le=1)
+    journeys: list[Ref] = Field(min_length=1)
+    audiences: list[OfferAudience] = Field(default_factory=lambda: list(ANY_AUDIENCE), min_length=1)
+    validFrom: datetime | None = None
+    validUntil: datetime | None = None
+    # Budget: maximum customers granted this offer (reserved at planning, not at redemption).
+    maxGrants: int = Field(ge=1, le=1000000)
+    # No customer receives any offer more often than this.
+    maxPerCustomerDays: int = Field(default=30, ge=1, le=365)
+    # Share of offer-eligible customers who get the same message without the offer, so the
+    # offer's incremental effect can be measured.
+    holdoutFraction: float = Field(default=0.5, ge=0, le=0.9)
+    requiresApproval: bool = False
+
+
 class TenantConfig(DTO):
     tenantId: Ref
     region: Region
@@ -82,6 +111,10 @@ class TenantConfig(DTO):
     # copy inside approved templates. Neither grants authority; deterministic policy decides.
     reasoningModel: Ref = "platform-default"
     contentModel: Ref = "platform-default"
+    # Approved offers (ADR-014). Part of tenant policy: changing them requires a new policy
+    # version. Offers costing at least offerApprovalCostRate always wait for a person.
+    offers: list[Offer] = Field(default_factory=list, max_length=50)
+    offerApprovalCostRate: Decimal = Field(default=Decimal("0.15"), ge=0, le=1)
 
     @model_validator(mode="before")
     @classmethod
@@ -106,14 +139,28 @@ class TenantConfig(DTO):
             data["requireApprovalTools"] = tools
         return data
 
-    def needs_approval(self, domain: str, tool: str) -> bool:
-        return domain in self.requireApproval or tool in self.requireApprovalTools
+    def needs_approval(
+        self, domain: str, tool: str, message: "PersonalizedMessage | dict[str, Any] | None" = None
+    ) -> bool:
+        if domain in self.requireApproval or tool in self.requireApprovalTools:
+            return True
+        offer_id = (
+            message.get("offerId")
+            if isinstance(message, dict)
+            else getattr(message, "offerId", None)
+        )
+        offer = next((o for o in self.offers if o.id == offer_id), None) if offer_id else None
+        return bool(
+            offer and (offer.requiresApproval or offer.costRate >= self.offerApprovalCostRate)
+        )
 
 
 class Product(DTO):
     productRef: Ref
     # Customer-facing catalog name, used in approved message copy (ADR-012).
     name: str | None = Field(default=None, max_length=80, pattern=r"^[\w .,'&°/()+-]+$")
+    # Contribution margin rate from the catalog; offers fail closed when it is unknown (ADR-014).
+    marginRate: Decimal | None = Field(default=None, ge=0, le=1)
     inStock: bool
     entitled: bool = True
     priceCurrent: bool = True
@@ -208,6 +255,12 @@ class PersonalizedMessage(DTO):
     checks: list[Ref]
     rejected: list[Ref] = Field(default_factory=list)
     hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    # Approved offer (ADR-014): the offer chosen for this customer, the approved wording sent,
+    # and the measurement arm ("offer", or "holdout" when the same message goes without it).
+    offerConsidered: Ref | None = None
+    offerId: Ref | None = None
+    offerText: str | None = Field(default=None, max_length=160)
+    offerArm: Literal["offer", "holdout"] | None = None
 
 
 class ModelSelection(DTO):

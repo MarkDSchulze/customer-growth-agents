@@ -39,6 +39,9 @@ from growth.enterprise.models import (
     Receipt,
     Workflow,
 )
+from growth.enterprise.offers import OfferUsage
+from growth.enterprise.offers import experiment as offer_experiment
+from growth.enterprise.offers import recheck as recheck_offer
 from growth.enterprise.planning import DeterministicGateway, ModelGateway, build, eligibility
 from growth.enterprise.storage import aware, digest, journal, unit
 
@@ -374,6 +377,7 @@ class EnterpriseService:
                 config,
                 cast(ModelGateway, self.models.gateway(config.reasoningModel)),
                 writer=self.models.gateway(config.contentModel),
+                offer_usage=self._offer_usage(session, tenant, customer, config),
             )
             experiment = f"{w.purpose}:{w.policy}"
             assigned = session.get(Assignment, (tenant, experiment, customer))
@@ -403,6 +407,26 @@ class EnterpriseService:
                 candidates=plan.candidates,
                 agents=plan.agents,
             )
+            if arm == "treatment":
+                # Offer grants are reserved at planning: the budget counts them, and the arm
+                # (offer or same message without it) is the offer experiment's assignment.
+                for candidate in plan.candidates:
+                    m = candidate.message
+                    if m and m.offerConsidered:
+                        offer_key = (
+                            tenant,
+                            offer_experiment(w.purpose, m.offerConsidered),
+                            customer,
+                        )
+                        if not session.get(Assignment, offer_key):
+                            session.add(
+                                Assignment(
+                                    tenant=tenant,
+                                    experiment=offer_key[1],
+                                    customer=customer,
+                                    arm="treatment" if m.offerArm == "offer" else "control",
+                                )
+                            )
             w.decision = decision.model_dump(mode="json")
             w.plan_hash = digest(w.decision)
             for candidate in plan.candidates:
@@ -415,7 +439,7 @@ class EnterpriseService:
                     else "HOLDOUT"
                     if (arm == "control" and candidate.domain != "Service")
                     else "AWAITING_APPROVAL"
-                    if config.needs_approval(candidate.domain, candidate.tool)
+                    if config.needs_approval(candidate.domain, candidate.tool, candidate.message)
                     else "PLANNED"
                 )
                 session.add(
@@ -476,6 +500,36 @@ class EnterpriseService:
             w.state = "SUPPRESSED"
 
     @staticmethod
+    def _offer_usage(
+        session: Session, tenant: str, customer: str, config: TenantConfig
+    ) -> OfferUsage:
+        if not config.offers:
+            return OfferUsage()
+        grants: dict[str, int] = {}
+        for offer in config.offers:
+            grants[offer.id] = (
+                session.scalar(
+                    select(func.count())
+                    .select_from(Assignment)
+                    .where(
+                        Assignment.tenant == tenant,
+                        Assignment.experiment.like(f"%:offer-{offer.id}"),
+                        Assignment.arm == "treatment",
+                    )
+                )
+                or 0
+            )
+        last = session.scalar(
+            select(func.max(Assignment.created)).where(
+                Assignment.tenant == tenant,
+                Assignment.customer == customer,
+                Assignment.experiment.like("%:offer-%"),
+                Assignment.arm == "treatment",
+            )
+        )
+        return OfferUsage(grants=grants, last_offer_at=last)
+
+    @staticmethod
     def _message(w: Workflow, a: Action) -> dict[str, Any] | None:
         """The exact message the plan (and any approval) bound for this journey action."""
         for c in (w.decision or {}).get("candidates", []):
@@ -527,9 +581,10 @@ class EnterpriseService:
             denied.extend(match.reasonCodes)
         message = self._message(w, a)
         if message:
-            # Content policy is re-checked against the current context just before sending.
+            # Content policy and any approved offer are re-checked just before sending.
             denied.extend(recheck(message, context))
-        if config.needs_approval(a.domain, a.tool) and (
+            denied.extend(recheck_offer(message, context, config, now()))
+        if config.needs_approval(a.domain, a.tool, message) and (
             a.approved_hash != w.plan_hash
             or not a.approval_expires
             or aware(a.approval_expires) <= now()

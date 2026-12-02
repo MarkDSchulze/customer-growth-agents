@@ -537,6 +537,139 @@
         "title": "ModelSelection",
         "type": "object"
       },
+      "Offer": {
+        "additionalProperties": false,
+        "description": "A business-approved offer (ADR-014). AI may choose it, never create or change it.",
+        "properties": {
+          "audiences": {
+            "items": {
+              "enum": [
+                "any",
+                "hesitant",
+                "engaged",
+                "business"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Audiences",
+            "type": "array"
+          },
+          "costRate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Costrate"
+          },
+          "holdoutFraction": {
+            "default": 0.5,
+            "maximum": 0.9,
+            "minimum": 0.0,
+            "title": "Holdoutfraction",
+            "type": "number"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "journeys": {
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Journeys",
+            "type": "array"
+          },
+          "maxGrants": {
+            "maximum": 1000000.0,
+            "minimum": 1.0,
+            "title": "Maxgrants",
+            "type": "integer"
+          },
+          "maxPerCustomerDays": {
+            "default": 30,
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Maxpercustomerdays",
+            "type": "integer"
+          },
+          "minMarginRate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0.20",
+            "title": "Minmarginrate"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "requiresApproval": {
+            "default": false,
+            "title": "Requiresapproval",
+            "type": "boolean"
+          },
+          "text": {
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^[^{}<>]+$",
+            "title": "Text",
+            "type": "string"
+          },
+          "validFrom": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validfrom"
+          },
+          "validUntil": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validuntil"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "text",
+          "costRate",
+          "journeys",
+          "maxGrants"
+        ],
+        "title": "Offer",
+        "type": "object"
+      },
       "OutcomeEvent": {
         "additionalProperties": false,
         "description": "Authoritative business outcome (order, conversion, renewal) from a system of record.",
@@ -664,6 +797,22 @@
           "inStock": {
             "title": "Instock",
             "type": "boolean"
+          },
+          "marginRate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marginrate"
           },
           "name": {
             "anyOf": [
@@ -925,6 +1074,28 @@
             "title": "Maxpending",
             "type": "integer"
           },
+          "offerApprovalCostRate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0.15",
+            "title": "Offerapprovalcostrate"
+          },
+          "offers": {
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            },
+            "maxItems": 50,
+            "title": "Offers",
+            "type": "array"
+          },
           "policyVersion": {
             "default": "enterprise-policy-v1",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
@@ -1048,7 +1219,7 @@
   },
   "info": {
     "title": "Customer Growth Agents",
-    "version": "2.1.0"
+    "version": "2.2.0"
   },
   "openapi": "3.1.0",
   "paths": {

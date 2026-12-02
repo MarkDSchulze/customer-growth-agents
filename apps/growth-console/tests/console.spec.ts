@@ -94,6 +94,9 @@ test('operator approves advertising, checks delivery, inspects trace and uses th
   await page.screenshot({path: 'test-results/workflow.png', fullPage: true});
 
   await nav(page, 'Governance').click();
+  const offers = page.getByRole('region', {name: 'Approved offers'});
+  await expect(offers.getByText('TRAIL10', {exact: true})).toBeVisible();
+  await expect(offers.getByText('Take 10% off your cart with code TRAIL10 at checkout.', {exact: false})).toBeVisible();
   await page.getByRole('button', {name: 'Pause all tenant actions'}).click();
   await page.getByRole('button', {name: 'Pause actions', exact: true}).click();
   await expect(page.getByText('Outbound actions paused').first()).toBeVisible();

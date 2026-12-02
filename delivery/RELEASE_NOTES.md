@@ -1,5 +1,24 @@
 # Release notes
 
+## 0.8.0 — 2026-12-02 (additive; API 2.2.0)
+
+### Added
+- **Approved offers** (ADR-014). Businesses define offers in tenant policy: exact wording, cost, margin floor, journeys, audience, validity, budget, per-customer frequency and a measurement holdout.
+  - Deterministic rules decide eligibility, including service case, consent, recent order, audience, margin floor, budget, frequency and validity.
+  - AI may choose one eligible offer or none, and never create or change one. The approved wording is inserted verbatim.
+  - Costly offers wait for a person, and every offer is rechecked just before sending.
+  - Offer-eligible customers are randomized between the offer and the same message without it, and measurement reports the offer experiment.
+- The console's message preview shows the offer block, and Governance lists approved offers with their guardrails.
+- The demo tenant has the `TRAIL10` offer for hesitant cart abandoners. Products carry their catalog margin rate.
+
+### Verification (2026-12-02, this environment)
+| Command | Result |
+|---|---|
+| `make lint` | Pass |
+| `make test` | 187 passed (3 integration deselected), including 18 in `test_offers.py` |
+| Playwright (4 tests, incl. approved offers panel) | 4 passed |
+
+
 ## 0.7.0 — 2026-12-01 (additive; API 2.1.0)
 
 ### Added

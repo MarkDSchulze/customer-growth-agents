@@ -210,9 +210,17 @@ def report(core: EnterpriseService, identity: Principal) -> dict[str, Any]:
                 for cur in set(treatment["contributionMarginByCurrency"])
                 | set(control["contributionMarginByCurrency"])
             }
+        offer = policy.startswith("offer-")
+        if offer:
+            # ADR-014: both arms received the same approved message; only the offer differs.
+            reading = (
+                f"Offer experiment for {policy.removeprefix('offer-')}: treatment received the "
+                "approved offer, control the same message without it. " + reading
+            )
         experiments.append(
             {
                 "experimentId": experiment,
+                "experimentType": "offer" if offer else "journey",
                 "purpose": purpose,
                 "policyVersion": policy,
                 "eligiblePopulation": len(people),

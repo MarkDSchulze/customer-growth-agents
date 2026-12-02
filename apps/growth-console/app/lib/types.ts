@@ -13,6 +13,16 @@ export type PersonalizedMessage = {
   checks: string[];
   rejected: string[];
   hash: string;
+  offerConsidered?: string | null;
+  offerId?: string | null;
+  offerText?: string | null;
+  offerArm?: 'offer' | 'holdout' | null;
+};
+
+export type Offer = {
+  id: string; name: string; text: string; costRate: string; minMarginRate: string;
+  journeys: string[]; audiences: string[]; validFrom: string | null; validUntil: string | null;
+  maxGrants: number; maxPerCustomerDays: number; holdoutFraction: number; requiresApproval: boolean;
 };
 
 export type ActionExplanation = {
@@ -96,6 +106,7 @@ export type Tenant = {
   holdoutFraction: number; contactHours: number; actionsPerHour: number; maxPending: number;
   signalsPerMinute: number; requireApproval: DomainName[]; allowedDomains: DomainName[];
   allowedPurposes: string[]; simulationEnabled: boolean; execution: string; liveActionsEnabled: boolean;
+  offers?: Offer[]; offerApprovalCostRate?: string;
 };
 
 export type DomainOperations = {actions: Record<string, number>; suppressions: Record<string, number>};

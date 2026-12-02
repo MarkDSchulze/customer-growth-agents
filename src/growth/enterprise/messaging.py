@@ -11,10 +11,11 @@ identifiers); the customer's name is a merge field resolved by the delivery syst
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
-from growth.enterprise.contracts import CustomerContext, PersonalizedMessage, Product
+from growth.enterprise.contracts import CustomerContext, Offer, PersonalizedMessage, Product
 
 TEMPLATE_VERSION = "message-templates-v1"
 MERGE_FIELDS = {
@@ -175,10 +176,12 @@ class Personalizer(Protocol):
     ) -> tuple[dict[str, str], str]: ...
 
 
-def brief(template: Template, context: CustomerContext) -> dict[str, Any]:
+def brief(
+    template: Template, context: CustomerContext, offers: list[Offer] | None = None
+) -> dict[str, Any]:
     """Minimized, non-identifying facts a model may use. No names, contact data or identifiers."""
     eligible = [p for p in context.products if p.inStock and p.entitled and p.priceCurrent]
-    return {
+    b: dict[str, Any] = {
         "template": template.id,
         "slots": {
             s.name: {"maxChars": s.max_chars, "required": s.required} for s in template.slots
@@ -201,6 +204,15 @@ def brief(template: Template, context: CustomerContext) -> dict[str, Any]:
             "Merge fields allowed: {{firstName}}, {{brand}}.",
         ],
     }
+    if offers:
+        # Only offers that already passed every deterministic rule for this customer.
+        b["approvedOffers"] = [{"id": o.id, "wording": o.text} for o in offers]
+        b["rules"].append(
+            "Set 'offer' to the id of one approvedOffers entry only if an offer would genuinely "
+            "help this customer decide, otherwise to an empty string. Never write offer terms "
+            "in other slots; the approved wording is added for you."
+        )
+    return b
 
 
 def check_slot(text: str, slot: Slot, context: CustomerContext) -> list[str]:
@@ -283,13 +295,19 @@ def baseline(template_id: str, b: dict[str, Any]) -> dict[str, str]:
 def slot_schema(b: dict[str, Any]) -> dict[str, Any]:
     """Strict JSON schema for a model's slot proposal: strings only, named slots only."""
     names = list(b["slots"])
+    properties: dict[str, Any] = {
+        n: {"type": "string", "maxLength": b["slots"][n]["maxChars"]} for n in names
+    }
+    if b.get("approvedOffers"):
+        properties["offer"] = {
+            "type": "string",
+            "enum": ["", *[o["id"] for o in b["approvedOffers"]]],
+        }
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": names,
-        "properties": {
-            n: {"type": "string", "maxLength": b["slots"][n]["maxChars"]} for n in names
-        },
+        "required": list(properties),
+        "properties": properties,
     }
 
 
@@ -298,7 +316,7 @@ def parse_slots(content: object, b: dict[str, Any]) -> dict[str, str]:
     data = json.loads(content) if isinstance(content, str) else content
     if (
         not isinstance(data, dict)
-        or set(data) - set(b["slots"])
+        or set(data) - set(b["slots"]) - ({"offer"} if b.get("approvedOffers") else set())
         or not all(isinstance(v, str) for v in data.values())
     ):
         raise ValueError("MODEL_RESPONSE_INVALID")
@@ -312,12 +330,32 @@ PROMPT = (
 )
 
 
+def baseline_offer(b: dict[str, Any]) -> str:
+    """Deterministic choice: offer only to customers who are not already highly engaged."""
+    offers = b.get("approvedOffers") or []
+    return offers[0]["id"] if offers and not b["facts"]["highlyEngaged"] else ""
+
+
+def seal(
+    template_id: str, slots: dict[str, str], offer_id: str | None, offer_text: str | None
+) -> str:
+    payload: list[Any] = [template_id, TEMPLATE_VERSION, slots]
+    if offer_id:
+        payload += [offer_id, offer_text]
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
 def compose(
-    template_id: str, context: CustomerContext, personalizer: Personalizer | None
+    template_id: str,
+    context: CustomerContext,
+    personalizer: Personalizer | None,
+    offers: list[Offer] | None = None,
+    offer_arm: Callable[[Offer], Literal["offer", "holdout"]] | None = None,
 ) -> PersonalizedMessage:
     template = TEMPLATES[template_id]
-    b = brief(template, context)
+    b = brief(template, context, offers)
     source, proposed, rejected = "baseline", baseline(template_id, b), []
+    proposed = {**proposed, "offer": baseline_offer(b)}
     if personalizer is not None:
         try:
             proposed, model = personalizer.personalize(template_id, b)
@@ -338,28 +376,38 @@ def compose(
         slots[slot.name] = text
     if not personalized:
         source = "default"
+    # Offer: AI may only pick an id that already passed every deterministic rule.
+    chosen_id = str(proposed.get("offer", "") or "")
+    chosen = next((o for o in offers or [] if o.id == chosen_id), None)
+    if chosen_id and chosen is None:
+        rejected.append("offer:NOT_ELIGIBLE")
+    offer_arm_value = (offer_arm or (lambda _o: "offer"))(chosen) if chosen else None
+    sent = chosen if offer_arm_value == "offer" else None
     body = "\n\n".join(
         x
         for x in (
             template.greeting,
             slots["opening"],
             slots.get("product", ""),
+            sent.text if sent else "",
             slots["closing"],
             template.cta,
             template.footer,
         )
         if x
     )
-    checks = [code for code, _ in RULES] + [
-        "LENGTH",
-        "SERVICE_CONTEXT",
-        "PRODUCT_ELIGIBILITY",
-        "TONE",
-        "MERGE_FIELDS",
-    ]
-    digest = hashlib.sha256(
-        json.dumps([template_id, TEMPLATE_VERSION, slots], sort_keys=True).encode()
-    ).hexdigest()
+    checks = (
+        [code for code, _ in RULES]
+        + [
+            "LENGTH",
+            "SERVICE_CONTEXT",
+            "PRODUCT_ELIGIBILITY",
+            "TONE",
+            "MERGE_FIELDS",
+        ]
+        + (["OFFER_ELIGIBILITY"] if offers else [])
+    )
+    digest = seal(template_id, slots, sent.id if sent else None, sent.text if sent else None)
     return PersonalizedMessage(
         templateId=template_id,
         templateVersion=TEMPLATE_VERSION,
@@ -371,6 +419,10 @@ def compose(
         checks=checks,
         rejected=rejected,
         hash=digest,
+        offerConsidered=chosen.id if chosen else None,
+        offerId=sent.id if sent else None,
+        offerText=sent.text if sent else None,
+        offerArm=offer_arm_value,
     )
 
 
@@ -380,10 +432,9 @@ def recheck(message: dict[str, Any], context: CustomerContext) -> list[str]:
     if not template or message.get("templateVersion") != TEMPLATE_VERSION:
         return ["MESSAGE_TEMPLATE_CHANGED"]
     slots = message.get("slots", {})
-    digest = hashlib.sha256(
-        json.dumps([template.id, TEMPLATE_VERSION, slots], sort_keys=True).encode()
-    ).hexdigest()
-    if digest != message.get("hash"):
+    if seal(template.id, slots, message.get("offerId"), message.get("offerText")) != message.get(
+        "hash"
+    ):
         return ["MESSAGE_ALTERED"]
     return [
         f"MESSAGE_POLICY:{p}"

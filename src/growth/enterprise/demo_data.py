@@ -162,6 +162,7 @@ def products(*skus: str) -> list[dict[str, Any]]:
         {
             "productRef": s,
             "name": PRODUCTS[s].name,
+            "marginRate": str(PRODUCTS[s].margin),
             "inStock": PRODUCTS[s].stock > 0,
             "entitled": True,
             "priceCurrent": True,

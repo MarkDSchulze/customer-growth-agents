@@ -1,7 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Literal, Protocol, cast
+from typing import Any, Literal, Protocol, cast
 
 from growth.db import now
 from growth.enterprise.contracts import (
@@ -13,6 +13,9 @@ from growth.enterprise.contracts import (
     TenantConfig,
 )
 from growth.enterprise.messaging import Personalizer, compose
+from growth.enterprise.offers import OfferUsage
+from growth.enterprise.offers import arm as offer_arm
+from growth.enterprise.offers import eligible as eligible_offers
 from growth.enterprise.storage import aware
 
 DOMAINS: tuple[Domain, ...] = ("Service", "Commerce", "Sales", "Marketing")
@@ -150,6 +153,7 @@ def build(
     gateway: ModelGateway,
     assess: bool = True,
     writer: object | None = None,
+    offer_usage: "OfferUsage | None" = None,
 ) -> Plan:
     # Only minimized typed facts cross the model boundary. Models never supply tools or recipients.
     facts = {
@@ -306,10 +310,20 @@ def build(
         # The tenant's content model writes copy; the deterministic baseline if it has none.
         source = advisor if writer is None or advisor is not gateway else writer
         personalizer = cast(Personalizer, source) if hasattr(source, "personalize") else None
-        candidates = [
-            c.model_copy(
-                update={"message": compose(c.parameters["journeyId"], context, personalizer)}
+
+        def message(journey: str) -> Any:
+            # Approved offers (ADR-014): only offers that pass every rule reach the composer.
+            offers = eligible_offers(journey, context, tenant, offer_usage or OfferUsage(), now())
+            return compose(
+                journey,
+                context,
+                personalizer,
+                offers,
+                lambda o: offer_arm(tenant.tenantId, context.customerRef, o),
             )
+
+        candidates = [
+            c.model_copy(update={"message": message(c.parameters["journeyId"])})
             if c.tool == "trigger_approved_journey" and c.disposition == "eligible"
             else c
             for c in candidates

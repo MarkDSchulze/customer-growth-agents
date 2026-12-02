@@ -20,7 +20,13 @@ from sqlalchemy import func, select
 from growth.contracts import Principal
 from growth.db import now
 from growth.engine import DomainError
-from growth.enterprise.contracts import CustomerContext, OutcomeEvent, SignalEvent, TenantConfig
+from growth.enterprise.contracts import (
+    CustomerContext,
+    Offer,
+    OutcomeEvent,
+    SignalEvent,
+    TenantConfig,
+)
 from growth.enterprise.demo_data import (
     BASE_CONTEXT,
     BRAND,
@@ -43,6 +49,24 @@ SYNTHETIC_DEFAULT_BRAND = "demo-brand"
 SYNTHETIC_TREATMENT_UPLIFT = 0.07
 
 
+# Approved offer for the synthetic tenant (ADR-014): hesitant cart abandoners only, with a 20%
+# margin floor, a budget of 60 grants and half of eligible customers held out for measurement.
+DEMO_OFFERS = [
+    Offer(
+        id="TRAIL10",
+        name="10% off a saved cart",
+        text="Take 10% off your cart with code TRAIL10 at checkout.",
+        costRate=Decimal("0.10"),
+        minMarginRate=Decimal("0.20"),
+        journeys=["cart-recovery-v1"],
+        audiences=["hesitant"],
+        maxGrants=60,
+        maxPerCustomerDays=30,
+        holdoutFraction=0.5,
+    )
+]
+
+
 def demo_config(tenant: str, region: str) -> TenantConfig:
     return TenantConfig(
         tenantId=tenant,
@@ -51,6 +75,7 @@ def demo_config(tenant: str, region: str) -> TenantConfig:
         policyVersion=DEMO_POLICY,
         holdoutFraction=DEMO_HOLDOUT,
         simulationEnabled=True,
+        offers=DEMO_OFFERS,
     )
 
 
