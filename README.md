@@ -2,6 +2,14 @@
 
 **Growth OS is the AI growth layer for the enterprise.** *Rules you can trust. Reasoning that scales. People in control.*
 
+- **What it is:** a governed decision layer above the CRM, CDP, marketing, commerce and service platforms a business already runs.
+- **What it proves:** AI recommends and rules decide, so every action can be explained, approved, audited and measured.
+- **How it's verified:** 187 automated tests (`make test`) and 4 end-to-end browser tests with accessibility checks on 8 views (Playwright), plus lint, type, contract and security gates.
+
+I defined the product, architecture and design decisions, and used AI coding agents to implement them behind automated test, security and contract gates.
+
+*Personal project. Not affiliated with or endorsed by Accenture or any vendor named here. Product names are trademarks of their respective owners.*
+
 https://github.com/user-attachments/assets/a140f91c-9cdb-44c2-b4e8-799a4d4d4796
 
 Growth OS is a vendor-neutral intelligence, decisioning and orchestration layer that sits above an enterprise's existing CRM, CDP, marketing, advertising, commerce and service platforms. Four domain agents (**Marketing** including paid media, **Sales, Commerce, Service**) assess each customer signal together; deterministic rules decide what is allowed; durable workflows coordinate execution; people approve what matters. Systems of record stay authoritative.
@@ -31,18 +39,29 @@ Version 0.8 adds **approved offers**: the business defines its offers (wording, 
 
 ## Run
 
-Requires Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 24, Docker Engine and Compose v2. Allow at least 12 GB free disk; Docker vfs can require more.
+Requires Python 3.12+, [uv](https://docs.astral.sh/uv/) and Node.js 24.
+
+**Quickstart (SQLite, no Docker):**
 
 ```bash
-make setup        # frozen dependencies and private local configuration
-make dev          # PostgreSQL, Kafka, Temporal, API, workers, sandbox and console
-make demo-reset   # reset the synthetic demo tenant and seed the Summit & Pine scenarios
-make token        # short-lived development admin token
+make setup                                          # frozen dependencies and private local configuration
+make local                                          # API on http://localhost:8000 (SQLite, inline execution)
+npm run dev --prefix apps/growth-console            # console on http://localhost:3000, in a second terminal
+uv run python scripts/demo_reset.py --target local  # seed the Summit & Pine scenarios, in a third terminal
+make token                                          # short-lived development admin token
 ```
 
-Open **http://localhost:3000** and enter the token. The [demonstration guide](delivery/DEMO.md) lists the fourteen stories, a ten-step recording sequence, required disclosures and troubleshooting. `make demo-reset` returns the tenant to an identical known state in about 20 seconds; the **Run cross-domain demo** button seeds the same data idempotently. API docs: http://localhost:8000/docs. Temporal UI: http://localhost:8233. The original v1 cart recovery demo is under **Recovery v1**.
+Open **http://localhost:3000** and enter the token. The [demonstration guide](delivery/DEMO.md) lists the stories, a recording sequence, required disclosures and troubleshooting. A reset returns the tenant to an identical known state; the **Run cross-domain demo** button seeds the same data idempotently. API docs: http://localhost:8000/docs. The original v1 cart recovery demo is under **Recovery v1**.
 
-Demos enable simulated execution for the synthetic tenant only and never contact a vendor. Tokens stay in browser memory. `make down` preserves volumes. A lighter developer runner uses SQLite: `make local`, then `npm run dev --prefix apps/growth-console` in another terminal, then `make demo-reset`.
+**Full durable stack (Docker Engine and Compose v2; allow at least 12 GB free disk):**
+
+```bash
+make dev          # PostgreSQL, Kafka, Temporal, API, workers, sandbox and console
+make demo-reset   # reset the synthetic demo tenant and seed the scenarios
+make token
+```
+
+Temporal UI: http://localhost:8233. `make down` preserves volumes. Demos enable simulated execution for the synthetic tenant only and never contact a vendor. Tokens stay in browser memory.
 
 Docker helpers: `make docker-start` starts a daemon where only the binaries are installed (for example a cloud container); `BUILD_CA_BUNDLE=/path/ca.pem make dev-proxy` builds every image behind an inspecting HTTPS proxy; `make infrastructure-docker` runs the Terraform and Helm checks with pinned official images when the CLIs are not installed.
 
@@ -130,3 +149,7 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm test --prefix apps/growth-c
 | `tests/`, `delivery/` | Verification, operating procedures and acceptance evidence |
 
 The supplied [PRD](PRD.md), [architecture](ARCHITECTURE.md), [data model](DATA_MODEL.md), [implementation plan](IMPLEMENTATION_PLAN.md) and [repository guidance](AGENTS.md) remain design context. [ADR-008](architecture/adr/008-regional-enterprise-core.md) through [ADR-014](architecture/adr/014-approved-offers.md) describe this implementation and its production boundaries.
+
+## License
+
+Copyright © 2026 Mark Schulze. All rights reserved. The source is published for viewing and evaluation only; no license is granted. See [LICENSE](LICENSE).
