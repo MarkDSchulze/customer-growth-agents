@@ -189,5 +189,14 @@ More detailed schema and ER model: [DATA_MODEL.md](DATA_MODEL.md).
 - Stress test throughput, retry storms and per-tenant quotas; verify region isolation.
 - Gate deployment by security, privacy, experiment measurement and rollback demonstration.
 
-## 12. References
+## 12. Implemented decision intelligence and measurement (v0.3)
+
+The regional decision path is: signal ingest and deduplication → identity, purpose and context resolution → Service and Commerce constraint assessment → Sales and Marketing (owned channels and paid media) proposals → deterministic candidate eligibility → experiment assignment → recorded decision with reason codes, findings and rationale → execution-time gateway recheck → typed adapter with stable key and receipt → outcome association at report time. Explanations (`enterprise/explain.py`) and measurement (`enterprise/measurement.py`) are read-side modules: they never change authority or operational state. See [ADR-009](architecture/adr/009-explanations-and-outcome-measurement.md).
+
+## 13. References
 [PRD.md](PRD.md) · [DATA_MODEL.md](DATA_MODEL.md) · [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) · [architecture/L2-components.md](architecture/L2-components.md) · [architecture/L3-sequences.md](architecture/L3-sequences.md) · [contracts/openapi.yaml](contracts/openapi.yaml) · [contracts/asyncapi.yaml](contracts/asyncapi.yaml) · [workflows/agent-policies.yaml](workflows/agent-policies.yaml)
+
+
+## Demonstration environment (v0.5)
+
+`enterprise/demo_data.py` holds the synthetic Summit & Pine records that stand in for systems of record; `enterprise/demo.py` seeds them through the real ingest/plan/execute path and implements the owner-credential reset. Display enrichment (`/v2/simulation/directory`) exists only in the development runtime; in enterprise mode the console shows opaque references, because Growth OS keeps no shadow customer master.

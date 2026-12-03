@@ -35,12 +35,24 @@ class Settings(BaseSettings):
     otel_endpoint: str = ""
     region: Literal["us-east-1", "eu-west-1", "ap-southeast-2"] = "us-east-1"
     runtime_mode: Literal["development", "enterprise"] = "development"
-    model_provider: Literal["deterministic", "openai_compatible"] = "deterministic"
+    model_provider: Literal["deterministic", "openai_compatible", "azure_foundry"] = "deterministic"
     model_base_url: str = ""
     model_name: str = ""
     model_region: str = ""
     model_api_key: SecretStr = SecretStr("")
     model_allowed_hosts: list[str] = []
+    # Approved model profiles tenants may choose from (ADR-013), JSON list with credentials;
+    # never logged or returned by the API.
+    model_profiles: SecretStr = SecretStr("[]")
+    # Microsoft Foundry: model_base_url is the resource endpoint, model_name the deployment
+    # and model_region the Azure region, which must be bound to the runtime region.
+    foundry_auth: Literal["api_key", "entra"] = "api_key"
+    foundry_api_version: str = "2024-05-01-preview"
+    foundry_entra_tenant_id: str = ""
+    foundry_entra_client_id: str = ""
+    foundry_entra_client_secret: SecretStr = SecretStr("")
+    # Read-only advertising reporting credentials per tenant (JSON); never logged.
+    ad_reporting_profiles: SecretStr = SecretStr("{}")
     worker_concurrency: int = 16
     source_bindings: str = (
         '{"console-enterprise-demo":{"tenantId":"tenant-demo","region":"us-east-1"}}'
@@ -56,12 +68,28 @@ class Settings(BaseSettings):
     def secure_runtime(self) -> "Settings":
         if not 1 <= self.worker_concurrency <= 256:
             raise ValueError("WORKER_CONCURRENCY_INVALID")
-        if self.model_provider != "deterministic" and (
+        if self.model_provider == "openai_compatible" and (
             not self.model_api_key.get_secret_value()
             or not self.model_name
             or self.model_region != self.region
         ):
             raise ValueError("MODEL_CONFIGURATION_REQUIRED")
+        if self.model_provider == "azure_foundry":
+            from growth.enterprise.foundry import REGION_BINDING
+
+            credential = (
+                self.model_api_key.get_secret_value()
+                if self.foundry_auth == "api_key"
+                else self.foundry_entra_client_secret.get_secret_value()
+                and self.foundry_entra_tenant_id
+                and self.foundry_entra_client_id
+            )
+            if (
+                not credential
+                or not self.model_name
+                or self.model_region not in REGION_BINDING.get(self.region, set())
+            ):
+                raise ValueError("MODEL_CONFIGURATION_REQUIRED")
         if self.runtime_mode == "enterprise" and self.allow_internal_sandbox:
             raise ValueError("ENTERPRISE_REQUIRES_HTTPS_SANDBOX")
         if self.runtime_mode == "enterprise" and (

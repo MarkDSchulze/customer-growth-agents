@@ -5,6 +5,7 @@ import httpx
 from pydantic import SecretStr, ValidationError
 
 from growth.enterprise.contracts import Advice, Domain
+from growth.enterprise.messaging import PROMPT, parse_slots, slot_schema
 from growth.enterprise.planning import DeterministicGateway
 
 
@@ -22,14 +23,16 @@ def approved_url(url: str, hosts: list[str], allow_internal: bool = False) -> st
     return url.rstrip("/")
 
 
-def bounded_json(client: httpx.Client, method: str, url: str, **kwargs: object) -> object:
+def bounded_json(
+    client: httpx.Client, method: str, url: str, max_bytes: int = 65536, **kwargs: object
+) -> object:
     # Do not retain arbitrary provider responses, auth headers or exception text in telemetry.
     with client.stream(method, url, **kwargs) as response:  # type: ignore[arg-type]
         response.raise_for_status()
         data = bytearray()
         for chunk in response.iter_bytes():
             data.extend(chunk)
-            if len(data) > 65536:
+            if len(data) > max_bytes:
                 raise ValueError("PROVIDER_RESPONSE_TOO_LARGE")
     return json.loads(data)
 
@@ -85,3 +88,28 @@ class OpenAICompatibleGateway:
         except (httpx.HTTPError, ValidationError, ValueError, KeyError, IndexError, TypeError):
             advice, _ = self.fallback.advise(domain, facts)
             return advice, "deterministic-fallback-v2"
+
+    def personalize(self, template_id: str, brief: dict[str, object]) -> tuple[dict[str, str], str]:
+        """Proposes slot copy; raises on any failure (the caller records it, uses baseline copy)."""
+        result = bounded_json(
+            self.client,
+            "POST",
+            f"{self.url}/chat/completions",
+            headers={"Authorization": f"Bearer {self.token.get_secret_value()}"},
+            json={
+                "model": self.model,
+                "temperature": 0.3,
+                "max_tokens": 400,
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": PROMPT + " Schema: " + json.dumps(slot_schema(brief)),
+                    },
+                    {"role": "user", "content": json.dumps(brief)},
+                ],
+            },
+        )
+        if not isinstance(result, dict):
+            raise ValueError("MODEL_RESPONSE_INVALID")
+        return parse_slots(result["choices"][0]["message"]["content"], brief), self.model

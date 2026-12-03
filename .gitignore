@@ -21,3 +21,6 @@ work-requirements.txt
 *.tfstate.*
 *.tfplan
 *.auto.tfvars
+
+# Internal film and marketing production (kept out of the public repository)
+video/

@@ -1,10 +1,11 @@
 # syntax=docker/dockerfile:1
 FROM python:3.12.12-slim-bookworm
-COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /usr/local/bin/uv
 WORKDIR /app
 COPY . .
+# uv is installed at a pinned version from PyPI (same release as the CI toolchain).
 RUN --mount=type=secret,id=proxy_ca \
-    if [ -f /run/secrets/proxy_ca ]; then export SSL_CERT_FILE=/run/secrets/proxy_ca; fi; \
+    if [ -f /run/secrets/proxy_ca ]; then export SSL_CERT_FILE=/run/secrets/proxy_ca PIP_CERT=/run/secrets/proxy_ca; fi; \
+    pip install --no-cache-dir --disable-pip-version-check uv==0.13.5 && \
     UV_NO_CACHE=1 uv sync --frozen --no-dev --extra aws && \
     chmod -R a+rX /app && useradd --create-home --uid 10001 growth
 USER growth

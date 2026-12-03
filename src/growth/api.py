@@ -63,7 +63,7 @@ def create_app(config: Settings | None = None, core: GrowthEngine | None = None)
             VendorBase.metadata.create_all(growth.vendor_db)
         yield
 
-    app = FastAPI(title="Customer Growth Agents", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="Customer Growth Agents", version="2.2.0", lifespan=lifespan)
     if tracing:
         instrument_app(app, tracing)
     app.state.config = config

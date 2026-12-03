@@ -1,0 +1,151 @@
+# Release notes
+
+## 0.8.0 — 2026-12-02 (additive; API 2.2.0)
+
+### Added
+- **Approved offers** (ADR-014). Businesses define offers in tenant policy: exact wording, cost, margin floor, journeys, audience, validity, budget, per-customer frequency and a measurement holdout.
+  - Deterministic rules decide eligibility, including service case, consent, recent order, audience, margin floor, budget, frequency and validity.
+  - AI may choose one eligible offer or none, and never create or change one. The approved wording is inserted verbatim.
+  - Costly offers wait for a person, and every offer is rechecked just before sending.
+  - Offer-eligible customers are randomized between the offer and the same message without it, and measurement reports the offer experiment.
+- The console's message preview shows the offer block, and Governance lists approved offers with their guardrails.
+- The demo tenant has the `TRAIL10` offer for hesitant cart abandoners. Products carry their catalog margin rate.
+
+### Verification (2026-12-02, this environment)
+| Command | Result |
+|---|---|
+| `make lint` | Pass |
+| `make test` | 187 passed (3 integration deselected), including 18 in `test_offers.py` |
+| Playwright (4 tests, incl. approved offers panel) | 4 passed |
+
+
+## 0.7.0 — 2026-12-01 (additive; API 2.1.0)
+
+### Added
+- **Governed AI message personalization** (ADR-012). AI reasoning now adapts approved journey messages to the customer's context: the subject, opening, product line and closing slots of an approved template. The greeting, call to action and consent footer stay fixed.
+  - Every slot passes deterministic policy: no offers, prices, urgency, claims, links, profiling disclosure, internal IDs or ineligible products, and a service issue is mentioned only once recovery is confirmed. A slot that fails falls back to approved default copy, and the reason is recorded.
+  - The message is stored in the decision, so approval binds the exact text. It is re-checked just before sending, and a changed context or altered text suppresses the action.
+  - The model receives a minimized brief with no personal data. Without a model, a deterministic context-aware baseline writes the copy.
+- Workflow detail shows the personalized message with AI-written slots highlighted.
+- **Choose your AI models** (ADR-013). Tenants pick, from an operator-approved catalog, the model that does reasoning and the model that writes message copy. The catalog shows tier and declared price, and the baseline and the deployment default are always available. `GET /v2/models` and `PUT /v2/models/selection` (admin, audited) are new, and Integrations → AI models is the console view. Profiles are region-bound, credentials stay in the secret store, and a model never gains authority.
+- Products carry an optional customer-facing `name`, which is used in message copy. Demo story E: Daniel's cart now holds a Ridgeline E-Mountain Bike.
+
+### Verification (2026-12-01, this environment)
+| Command | Result |
+|---|---|
+| `make lint` (ruff, mypy, contract drift, console typecheck/lint, AsyncAPI) | Pass |
+| `make test` | 169 passed (3 integration deselected), including 30 in `test_messaging.py` and 8 in `test_model_selection.py` |
+| Playwright (4 tests, incl. personalized message card and model selection) | 4 passed |
+
+Not re-run for this release: the Docker stack, `make test-integration` and the load test. The running demo images predate 0.7.0; rebuild them to see the message card in the Docker demo.
+
+## 0.6.0 — 2026-11-30 (breaking for v2 domain values; API 2.0.0)
+
+### Changed
+- **Four business domains** (ADR-011): Marketing now includes paid media. The Advertising domain is merged into Marketing; the Marketing agent assesses email and dedicated advertising consent together and acts on `audience_requested` with `activate_approved_audience`. Four agents assess each signal.
+- **Approval by tool:** `requireApprovalTools` (default `activate_approved_audience`) keeps human approval for paid-media audience activation without requiring it for every Marketing journey; `requireApproval` (by domain) defaults to empty. The gateway recheck validates the tool against the domain's tool set.
+- **Console:** Advertising workspace merged into Marketing (paid-media audience eligibility, read-only media reporting, descriptive budget draft); Overview shows four domains and the tagline *Rules you can trust · Reasoning that scales · People in control*.
+- OpenAPI 2.0.0 (`Advertising` removed from domain enums; `requireApprovalTools` added). Upgrade: run `make demo-reset`.
+
+
+## 0.5.0 — 2026-11-30 (demonstration release candidate; minor, additive)
+
+### Added
+- **Summit & Pine** deterministic synthetic enterprise: product catalog with stock and margin, B2B accounts and leads, service cases, campaigns, 14 named customer stories (positive and negative decisions across all five domains and all six lifecycle stages) and a 240-customer cart-recovery cohort under a 30% holdout.
+- **`make demo-reset`** (`scripts/demo_reset.py`): resets only the synthetic demo tenant with owner credentials, keeps the immutable audit chain, appends `simulation.reset`, reseeds through the API. Identical scenarios every time; a reset epoch gives durable workflows fresh IDs.
+- **`order_fulfilled` signal** and `onboarding-v1` journey: onboarding when delivered on time; proactive Service recovery with promotion held when the order system reports a delay. Retention-risk and fulfillment findings.
+- **Console**: *How Growth OS decides* (rules, AI reasoning, orchestration, people, counted from data) with a capacity statement; lifecycle and outcome charts; scenario library; distinct domain panels (Marketing segments and journeys; Advertising audience eligibility and ROAS with efficiency flags; Sales lead and account board with per-lead outcomes; Commerce catalog eligibility and recovery funnel; Service case queue); seven-step decision flow in workflow details; customer names from the synthetic source directory.
+- `GET /v2/simulation/directory` (development only); `population` on `POST /v2/simulation/demo`; channel-grouped evidence on `GET /v2/advertising/performance`.
+- **Docker tooling**: pinned uv installed from PyPI in the API image (no ghcr.io dependency), `make dev-proxy` with `deployment/compose.proxy-build.yaml`, `make docker-start`, `make infrastructure-docker` with pinned Terraform 1.13.4 and Helm 3.19.0 images.
+
+### Fixed
+- Smoke test now pages through all workflows.
+- Decision-flow outcomes are restricted to the outcome kinds the workflow's purpose measures.
+- Budget drafts from reporting use per-channel evidence and clicks as observations.
+- Domain limitation wording ("not supported" lists only unsupported operations).
+
+### Verification (2026-11-30, Docker in this environment)
+| Command | Result |
+|---|---|
+| `make lint` | Pass |
+| `make test` | 129 passed (3 integration deselected) |
+| `make test-e2e` | 38 passed |
+| `make security` | Pass; no known vulnerabilities |
+| Playwright (4 tests, axe WCAG 2.2 AA on 8 views, 390px mobile) | 4 passed |
+| `make test-integration` (PostgreSQL, Kafka, Temporal) | 3 passed |
+| `make dev-proxy` + `make demo-reset` + `scripts/smoke_stack.py` | Pass: 256 workflows, all five domains, approvals, consent, audit chain |
+| `scripts/load_test.py --requests 100 --concurrency 8` | Pass: 100 terminal (66 executed, 34 withheld by the 30% holdout); p50 0.88 s, p95 1.35 s (synthetic, not an SLO) |
+| `make infrastructure-docker` | Pass: Helm lint/template/invariants; Terraform fmt, init, validate |
+
+
+## 0.4.0 — 2026-11-30 (recommended version: minor, additive)
+
+Integrations release. All changes are additive: existing tenant templates, identity bindings, APIs and events remain valid. Identity binding provider identifiers became individually optional (a relaxation), and `CustomerContext` gained two informational fields.
+
+### Added
+- **Connector contract** (`connectors/contract.py`): typed descriptors for every integration and an `OperationGuard` allow-list on every new adapter's HTTP calls. Maturity at or above *sandbox validated* is rejected without evidence. Catalog of 24 connectors across eight categories at `GET /v2/connectors/catalog`.
+- **Composable tenants**: exactly one CRM (Salesforce or Dynamics 365), an explicit consent source, optional Shopify, ERP/OMS bridge and Journey Optimizer; commerce purposes fail closed without a commerce source.
+- **Adobe Journey Optimizer** execution adapter: explicit journey/event mappings, stable event IDs, evidence-lookup reconciliation, delivery evidence, re-entry must be disabled. `GET /v2/workflows/{id}/delivery`.
+- **Google Ads, Meta and LinkedIn** read-only reporting normalized to one row contract; `GET /v2/advertising/performance`; reporting can feed the descriptive budget draft.
+- **Microsoft Foundry** model gateway: approved deployments, strict JSON schema, Entra ID or API key, region binding, bounded retry, deterministic fallback, model metadata and telemetry.
+- **Microsoft Dynamics 365** (Dataverse) CRM/service adapter with consent attributes and sandbox task upsert by verified alternate key.
+- **ERP/OMS/PIM** read-only bridge contract with synthetic ERP and authoritative overlay; commerce provider interface.
+- Console: live connector catalog by category with maturity and contract details; read-only media performance in Advertising; delivery-evidence check on workflows.
+- 24 connector contract tests (mock transports, no credentials), including end-to-end governed execution through Salesforce + Adobe + Shopify + Journey Optimizer, consent revocation and connector outage.
+
+### Maturity
+Nothing has been run against a real vendor account. Salesforce, Adobe Experience Platform, Shopify, Journey Optimizer, Google Ads, Meta, LinkedIn, Dynamics 365, Foundry and the OpenAI-compatible gateway are **sandbox integrated**; the bridge, synthetic adapters and outcome ingestion are **mock implemented**; Braze, Salesforce Marketing Cloud, Customer Insights, Real-Time CDP activation, commercetools, Adobe Commerce, Salesforce Commerce Cloud, SAP and Oracle are **interface defined**.
+
+### Verification (2026-11-30, this environment)
+| Command | Result |
+|---|---|
+| `make lint` (contracts, ruff, mypy, tsc, eslint, AsyncAPI) | Pass |
+| `make test` | 128 passed, 3 integration tests deselected |
+| `make test-e2e` | 38 passed |
+| `make security` (secret scan, Bandit, pip-audit, npm audit) | Pass; no known vulnerabilities |
+| Playwright (4 tests incl. axe WCAG 2.2 AA, mobile) | 4 passed |
+| Kafka/Temporal stack, `make infrastructure` | Not run: no Docker daemon; Terraform/Helm not installed |
+
+
+## 0.3.0 — 2026-11-29 (recommended version: minor, additive)
+
+A minor version is appropriate: all changes are additive. No existing v1 or v2 field, endpoint or event was removed or retyped; schema migration 003 only adds a table.
+
+### Added
+- **Domain assessments**: deterministic findings and domain-specific priorities for Marketing, Advertising, Sales, Commerce and Service (`deterministic-v3`), with conservative fallback for missing facts.
+- **Sales qualification**: Priority A/B/C tiers and routing rationale (strategic account team vs inside sales). The CRM task payload is unchanged.
+- **Decision explanations** on every workflow view (`explanation`), plus `GET /v2/catalog`.
+- **Outcome capture**: `POST /v2/outcomes` (bound source, producer/admin), idempotent with conflict detection; order outcomes suppress recovery. `contracts/outcome-event.schema.json`.
+- **Measurement**: `GET /v2/measurement` with evidence levels, intervals, attributed revenue, contribution margin and incremental margin per eligible customer for mature randomized samples only.
+- **Investigation**: `GET /v2/customers/{ref}/journey`, `GET /v2/workflows/{id}/trace`; per-domain and per-signal operations metrics; deduplicated signal count.
+- **Demo**: nine cross-domain synthetic stories (see [DEMO.md](DEMO.md)), idempotent on re-run.
+- **Console**: rebuilt around an enterprise overview, five domain workspaces, workflows with explanations and operator trace, customer journeys, governance (approvals, kill switch, suppression reasons), measurement, integrations, audit and the preserved v1 recovery view. New accessible design system.
+- 22 new scenario tests (out-of-order resolution, late signals, approval rejection, unauthorized approvers, vendor unavailable, unknown status, replay safety, global kill switch, lead routing, reason-code coverage, outcomes, measurement evidence levels).
+
+### Changed
+- Deterministic advice priorities are now domain-specific (previously every domain reported lead fit).
+- Demo customer stories replace the seven isolated demo signals; customer references `cust-enterprise-000..008`.
+- Console domain descriptions now match implemented tools (v0.2 cards said Sales/Commerce/Service were "recommendations only").
+
+### Migration
+Run `scripts/migrate.py` (records schema version 3; enables forced RLS on `enterprise_outcome`; grants the app role SELECT/INSERT only). Rollback is application rollback; keep the table.
+
+### Verification executed for 0.3.0 (2026-11-29, this environment)
+
+| Command | Result |
+|---|---|
+| `make lint` (contracts check, ruff, ruff format, mypy, tsc, eslint, AsyncAPI validation) | Pass |
+| `make test` | 104 passed, 3 integration tests deselected |
+| `make test-e2e` | 34 passed |
+| `make security` (secret scan, Bandit, pip-audit, npm audit) | Pass; no known vulnerabilities |
+| `npm run build` + Playwright (4 tests, axe WCAG 2.2 AA, 390px mobile) | 4 passed |
+| `scripts/migrate.py` twice on PostgreSQL 16, demo + RLS check as app role | Pass; idempotent; zero cross-tenant outcome rows |
+| Fault drill via HTTP (unknown status → review → replay) | Pass; single receipt |
+| `make test-integration`, `scripts/smoke_stack.py`, `scripts/load_test.py`, `make dev` | Not run: no Docker daemon |
+| `make infrastructure` | Not run: Terraform/Helm not installed |
+
+### Known limitations
+See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). The Kafka/Temporal durable stack was not re-run for 0.3.0 in this environment (no Docker daemon); PostgreSQL migration and RLS were verified directly.
+
+## 0.2.0 — 2026-11-11
+Regional five-domain core, connectors, AWS/Helm foundation. See ADR-008.

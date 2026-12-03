@@ -49,16 +49,23 @@ with httpx.Client(
         raise SystemExit("Full stack API did not become ready")
     client.post("/v2/simulation/demo").raise_for_status()
     for _ in range(240):
-        page = client.get("/v2/workflows?limit=200")
-        page.raise_for_status()
-        workflows = page.json()["items"]
+        workflows, cursor = [], ""
+        while True:  # Page through every workflow; the demo seeds more than one page.
+            page = client.get(
+                "/v2/workflows", params={"limit": 200, **({"cursor": cursor} if cursor else {})}
+            )
+            page.raise_for_status()
+            workflows.extend(page.json()["items"])
+            cursor = page.json()["nextCursor"]
+            if not cursor:
+                break
         waiting = [w for w in workflows if w["state"] == "APPROVAL_PENDING"]
         for w in waiting:
             client.post(
                 f"/v2/workflows/{w['workflowId']}/approval",
                 json={"decision": "approved", "planHash": w["planHash"]},
             ).raise_for_status()
-        if len(workflows) >= 7 and all(
+        if len(workflows) >= 16 and all(
             w["state"] in {"COMPLETED", "SUPPRESSED", "HOLDOUT"} for w in workflows
         ):
             break
@@ -78,6 +85,18 @@ with httpx.Client(
         raise SystemExit("External receipt collision")
     if not any(a["reasonCode"] == "CONSENT_DENIED" for w in workflows for a in w["actions"]):
         raise SystemExit("Missing opt-out suppression")
+    if not any(a["reasonCode"] == "OPEN_CRITICAL_CASE" for w in workflows for a in w["actions"]):
+        raise SystemExit("Missing critical-case suppression")
+    people = client.get("/v2/simulation/directory").json()["customers"]
+    refs = {c["story"]: c["customerRef"] for c in people}
+    story = client.get(f"/v2/customers/{refs['E']}/journey").json()
+    if [w["state"] for w in story["workflows"]] != ["COMPLETED", "SUPPRESSED", "COMPLETED"]:
+        raise SystemExit("Service recovery to retention story did not hold")
+    recovery = client.get(f"/v2/customers/{refs['A']}/journey").json()["workflows"][-1]
+    if recovery["state"] != "COMPLETED":
+        raise SystemExit("Flagship cart recovery did not complete before its order")
+    measurement = client.get("/v2/measurement")
+    measurement.raise_for_status()
     export = client.get("/v2/audit/export")
     export.raise_for_status()
     verify([json.loads(line) for line in export.text.splitlines()])

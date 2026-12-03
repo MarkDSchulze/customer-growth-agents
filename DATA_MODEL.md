@@ -147,5 +147,20 @@ Maintain lineage across source event, context snapshot, decision, policy/model v
 7. Audit event contains no raw email/phone/card data and has correlation ID.
 8. Replaying DLQ does not change stable experiment assignment.
 
-## 10. References
+## 10. Implemented regional outcome model (v0.3)
+
+`enterprise_outcome` (migration 003, forced RLS, insert-only for the app role) is the analytical outcome store, kept apart from operational workflow/action tables.
+
+| Column | Meaning |
+|---|---|
+| `tenant`, `id` | Primary key; `id` is the source system's `outcomeId` (idempotency key) |
+| `region`, `customer` | Regional scope and pseudonymous customer reference |
+| `kind` | `order_placed`, `lead_converted`, `audience_converted`, `case_resolved`, `retention_renewed` |
+| `amount_minor`, `margin_minor`, `currency` | Optional value and contribution margin in minor units (BIGINT) with ISO currency |
+| `occurred`, `source` | Source event time and bound producer identity |
+| `digest` | SHA-256 of the canonical outcome for conflict detection |
+
+Outcomes associate with `enterprise_assignment` only at report time, within 72 hours of assignment, using purpose-specific outcome kinds (cart recovery and commerce personalization: orders; lead qualification: lead conversion; audience activation: audience conversion or order; service recovery: renewal or order). `order_placed` also inserts `enterprise_order_evidence`. Workflow decisions now carry per-agent `findings`, `role`, `actsOnSignal` and per-candidate `rationale`; these are explanatory and never consulted by the policy gateway.
+
+## 11. References
 [PRD.md](PRD.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) · [schemas/postgres.sql](schemas/postgres.sql) · [contracts/openapi.yaml](contracts/openapi.yaml) · [contracts/asyncapi.yaml](contracts/asyncapi.yaml)

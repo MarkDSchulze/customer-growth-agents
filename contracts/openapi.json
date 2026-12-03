@@ -194,6 +194,11 @@
             "title": "Engagement",
             "type": "integer"
           },
+          "fulfillmentDelayed": {
+            "default": false,
+            "title": "Fulfillmentdelayed",
+            "type": "boolean"
+          },
           "identityKnown": {
             "default": true,
             "title": "Identityknown",
@@ -216,6 +221,11 @@
             "format": "date-time",
             "title": "Observedat",
             "type": "string"
+          },
+          "openOpportunity": {
+            "default": false,
+            "title": "Openopportunity",
+            "type": "boolean"
           },
           "ordered": {
             "default": false,
@@ -415,14 +425,33 @@
         "additionalProperties": false,
         "properties": {
           "adobeProfile": {
-            "pattern": "^[A-Za-z0-9_.:-]{1,96}$",
-            "title": "Adobeprofile",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:-]{1,96}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adobeprofile"
           },
           "customerRef": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
             "title": "Customerref",
             "type": "string"
+          },
+          "dynamicsContact": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dynamicscontact"
           },
           "region": {
             "enum": [
@@ -434,14 +463,28 @@
             "type": "string"
           },
           "salesforceContact": {
-            "pattern": "^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$",
-            "title": "Salesforcecontact",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesforcecontact"
           },
           "shopifyCustomer": {
-            "pattern": "^gid://shopify/Customer/[0-9]+$",
-            "title": "Shopifycustomer",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^gid://shopify/Customer/[0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shopifycustomer"
           },
           "shopifyVariants": {
             "items": {
@@ -454,10 +497,7 @@
         },
         "required": [
           "customerRef",
-          "region",
-          "salesforceContact",
-          "adobeProfile",
-          "shopifyCustomer"
+          "region"
         ],
         "title": "IdentityBinding",
         "type": "object"
@@ -474,6 +514,270 @@
           "enabled"
         ],
         "title": "KillCommand",
+        "type": "object"
+      },
+      "ModelSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "contentModel": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "Contentmodel",
+            "type": "string"
+          },
+          "reasoningModel": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "Reasoningmodel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reasoningModel",
+          "contentModel"
+        ],
+        "title": "ModelSelection",
+        "type": "object"
+      },
+      "Offer": {
+        "additionalProperties": false,
+        "description": "A business-approved offer (ADR-014). AI may choose it, never create or change it.",
+        "properties": {
+          "audiences": {
+            "items": {
+              "enum": [
+                "any",
+                "hesitant",
+                "engaged",
+                "business"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Audiences",
+            "type": "array"
+          },
+          "costRate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Costrate"
+          },
+          "holdoutFraction": {
+            "default": 0.5,
+            "maximum": 0.9,
+            "minimum": 0.0,
+            "title": "Holdoutfraction",
+            "type": "number"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "journeys": {
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Journeys",
+            "type": "array"
+          },
+          "maxGrants": {
+            "maximum": 1000000.0,
+            "minimum": 1.0,
+            "title": "Maxgrants",
+            "type": "integer"
+          },
+          "maxPerCustomerDays": {
+            "default": 30,
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Maxpercustomerdays",
+            "type": "integer"
+          },
+          "minMarginRate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0.20",
+            "title": "Minmarginrate"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "requiresApproval": {
+            "default": false,
+            "title": "Requiresapproval",
+            "type": "boolean"
+          },
+          "text": {
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^[^{}<>]+$",
+            "title": "Text",
+            "type": "string"
+          },
+          "validFrom": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validfrom"
+          },
+          "validUntil": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validuntil"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "text",
+          "costRate",
+          "journeys",
+          "maxGrants"
+        ],
+        "title": "Offer",
+        "type": "object"
+      },
+      "OutcomeEvent": {
+        "additionalProperties": false,
+        "description": "Authoritative business outcome (order, conversion, renewal) from a system of record.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "contributionMargin": {
+            "anyOf": [
+              {
+                "minimum": -10000000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contributionmargin"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "customerRef": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "Customerref",
+            "type": "string"
+          },
+          "eventType": {
+            "const": "growth.outcome.v1",
+            "default": "growth.outcome.v1",
+            "title": "Eventtype",
+            "type": "string"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "title": "Occurredat",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "order_placed",
+              "lead_converted",
+              "audience_converted",
+              "case_resolved",
+              "retention_renewed"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "outcomeId": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "Outcomeid",
+            "type": "string"
+          },
+          "region": {
+            "enum": [
+              "us-east-1",
+              "eu-west-1",
+              "ap-southeast-2"
+            ],
+            "title": "Region",
+            "type": "string"
+          },
+          "source": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "Source",
+            "type": "string"
+          },
+          "tenantId": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "Tenantid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcomeId",
+          "tenantId",
+          "region",
+          "customerRef",
+          "outcome",
+          "occurredAt",
+          "source"
+        ],
+        "title": "OutcomeEvent",
         "type": "object"
       },
       "Product": {
@@ -493,6 +797,35 @@
           "inStock": {
             "title": "Instock",
             "type": "boolean"
+          },
+          "marginRate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marginrate"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[\\w .,'&\u00b0/()+-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "priceCurrent": {
             "default": true,
@@ -568,7 +901,8 @@
               "audience_requested",
               "product_interest",
               "service_risk",
-              "case_resolved"
+              "case_resolved",
+              "order_fulfilled"
             ],
             "title": "Signal",
             "type": "string"
@@ -679,7 +1013,6 @@
             "items": {
               "enum": [
                 "Marketing",
-                "Advertising",
                 "Sales",
                 "Commerce",
                 "Service"
@@ -716,6 +1049,12 @@
             "title": "Contacthours",
             "type": "integer"
           },
+          "contentModel": {
+            "default": "platform-default",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "Contentmodel",
+            "type": "string"
+          },
           "enabled": {
             "default": true,
             "title": "Enabled",
@@ -735,10 +1074,38 @@
             "title": "Maxpending",
             "type": "integer"
           },
+          "offerApprovalCostRate": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0.15",
+            "title": "Offerapprovalcostrate"
+          },
+          "offers": {
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            },
+            "maxItems": 50,
+            "title": "Offers",
+            "type": "array"
+          },
           "policyVersion": {
             "default": "enterprise-policy-v1",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
             "title": "Policyversion",
+            "type": "string"
+          },
+          "reasoningModel": {
+            "default": "platform-default",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "Reasoningmodel",
             "type": "string"
           },
           "region": {
@@ -754,7 +1121,6 @@
             "items": {
               "enum": [
                 "Marketing",
-                "Advertising",
                 "Sales",
                 "Commerce",
                 "Service"
@@ -762,6 +1128,20 @@
               "type": "string"
             },
             "title": "Requireapproval",
+            "type": "array"
+          },
+          "requireApprovalTools": {
+            "items": {
+              "enum": [
+                "trigger_approved_journey",
+                "create_seller_task",
+                "activate_approved_audience",
+                "publish_product_recommendation",
+                "create_service_recovery_task"
+              ],
+              "type": "string"
+            },
+            "title": "Requireapprovaltools",
             "type": "array"
           },
           "signalsPerMinute": {
@@ -839,7 +1219,7 @@
   },
   "info": {
     "title": "Customer Growth Agents",
-    "version": "1.0.0"
+    "version": "2.2.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1809,6 +2189,88 @@
         ]
       }
     },
+    "/v2/advertising/performance": {
+      "get": {
+        "description": "Normalized read-only reporting. There is no endpoint that changes media.",
+        "operationId": "advertising_performance_v2_advertising_performance_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "pattern": "^(google_ads|meta|linkedin|synthetic)$",
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "default": "campaign",
+              "pattern": "^(account|campaign|ad_group|keyword|ad)$",
+              "title": "Level",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "title": "Since",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "title": "Until",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Advertising Performance V2 Advertising Performance Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Advertising Performance",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
     "/v2/audit/export": {
       "get": {
         "operationId": "audit_v2_audit_export_get",
@@ -1828,6 +2290,35 @@
           }
         ],
         "summary": "Audit",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
+    "/v2/catalog": {
+      "get": {
+        "description": "Explanation catalog shared by the console; descriptive only, never authority.",
+        "operationId": "catalog_v2_catalog_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Catalog V2 Catalog Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Catalog",
         "tags": [
           "Enterprise orchestration"
         ]
@@ -1856,6 +2347,85 @@
           }
         ],
         "summary": "Connectors",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
+    "/v2/connectors/catalog": {
+      "get": {
+        "description": "Capability discovery across all eight integration categories.",
+        "operationId": "connector_catalog_v2_connectors_catalog_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Connector Catalog V2 Connectors Catalog Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Connector Catalog",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
+    "/v2/customers/{customer}/journey": {
+      "get": {
+        "operationId": "customer_journey_v2_customers__customer__journey_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "customer",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+              "title": "Customer",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Customer Journey V2 Customers  Customer  Journey Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Customer Journey",
         "tags": [
           "Enterprise orchestration"
         ]
@@ -1959,6 +2529,113 @@
         ]
       }
     },
+    "/v2/measurement": {
+      "get": {
+        "operationId": "measurement_v2_measurement_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Measurement V2 Measurement Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Measurement",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
+    "/v2/models": {
+      "get": {
+        "description": "Approved model profiles and this tenant's choice. No endpoints or credentials.",
+        "operationId": "models_v2_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Models V2 Models Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Models",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
+    "/v2/models/selection": {
+      "put": {
+        "operationId": "select_models_v2_models_selection_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Select Models V2 Models Selection Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Select Models",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
     "/v2/operations": {
       "get": {
         "operationId": "operations_v2_operations_get",
@@ -1982,6 +2659,55 @@
           }
         ],
         "summary": "Operations",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
+    "/v2/outcomes": {
+      "post": {
+        "description": "Authoritative business outcome used for measurement and order suppression.",
+        "operationId": "outcome_v2_outcomes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutcomeEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Outcome V2 Outcomes Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Outcome",
         "tags": [
           "Enterprise orchestration"
         ]
@@ -2039,7 +2765,22 @@
     },
     "/v2/simulation/demo": {
       "post": {
+        "description": "Seed the deterministic synthetic enterprise; ``population`` adds the experiment\ncohort. Development runtime only.",
         "operationId": "demo_v2_simulation_demo_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "population",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000,
+              "minimum": 0,
+              "title": "Population",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -2052,6 +2793,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -2060,6 +2811,35 @@
           }
         ],
         "summary": "Demo",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
+    "/v2/simulation/directory": {
+      "get": {
+        "description": "Synthetic source records (people, products, accounts, cases, campaigns) for display.\nThese stand in for systems of record; development runtime only.",
+        "operationId": "directory_v2_simulation_directory_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Directory V2 Simulation Directory Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Directory",
         "tags": [
           "Enterprise orchestration"
         ]
@@ -2426,6 +3206,55 @@
         ]
       }
     },
+    "/v2/workflows/{wid}/delivery": {
+      "get": {
+        "operationId": "workflow_delivery_v2_workflows__wid__delivery_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Workflow Delivery V2 Workflows  Wid  Delivery Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Workflow Delivery",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
     "/v2/workflows/{wid}/execute": {
       "post": {
         "operationId": "execute_v2_workflows__wid__execute_post",
@@ -2568,6 +3397,55 @@
           }
         ],
         "summary": "Replay",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
+    "/v2/workflows/{wid}/trace": {
+      "get": {
+        "operationId": "workflow_trace_v2_workflows__wid__trace_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Workflow Trace V2 Workflows  Wid  Trace Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Workflow Trace",
         "tags": [
           "Enterprise orchestration"
         ]

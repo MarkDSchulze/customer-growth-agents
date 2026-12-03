@@ -1,6 +1,7 @@
 from growth.config import Settings
 from growth.db import engine
 from growth.enterprise.model_gateway import OpenAICompatibleGateway
+from growth.enterprise.planning import ModelGateway
 from growth.enterprise.service import EnterpriseService
 
 
@@ -8,7 +9,7 @@ def create_service(config: Settings) -> EnterpriseService:
     from growth.observability import initialize
 
     initialize(config)
-    gateway = None
+    gateway: ModelGateway | None = None
     if config.model_provider == "openai_compatible":
         gateway = OpenAICompatibleGateway(
             config.model_base_url,
@@ -16,13 +17,29 @@ def create_service(config: Settings) -> EnterpriseService:
             config.model_api_key,
             config.model_allowed_hosts,
         )
+    elif config.model_provider == "azure_foundry":
+        from growth.enterprise.foundry import from_settings
+
+        gateway = from_settings(config)
     service = EnterpriseService(
         engine(config.database_url),
         engine(config.vendor_database_url),
         region=config.region,
         gateway=gateway,
     )
+    from growth.enterprise.model_registry import ModelRegistry
 
+    service.models = ModelRegistry(
+        service.gateway, config.model_profiles.get_secret_value(), config.region
+    )
+
+    from growth.connectors.advertising import AdReportingRegistry
+
+    service.ad_reporting = AdReportingRegistry(
+        config.ad_reporting_profiles.get_secret_value(),
+        config.region,
+        config.runtime_mode == "development",
+    )
     if config.sandbox_url:
         import json
 

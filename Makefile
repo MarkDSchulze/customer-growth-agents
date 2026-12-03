@@ -63,3 +63,26 @@ infrastructure:
 	$(TERRAFORM) -chdir=infrastructure/aws fmt -check
 	$(TERRAFORM) -chdir=infrastructure/aws init -backend=false -input=false
 	$(TERRAFORM) -chdir=infrastructure/aws validate
+
+# Same checks using pinned official images when Terraform/Helm are not installed locally.
+# Behind an inspecting proxy, set TOOL_CA_BUNDLE to the trusted CA bundle path.
+.PHONY: infrastructure-docker
+infrastructure-docker:
+	$(MAKE) infrastructure \
+		HELM="scripts/containers/run-tool.sh alpine/helm:3.19.0" \
+		TERRAFORM="scripts/containers/run-tool.sh hashicorp/terraform:1.13.4"
+
+# Start a Docker daemon in environments where only the CLI/daemon binaries are installed.
+.PHONY: docker-start dev-proxy
+docker-start:
+	scripts/containers/start-docker.sh
+
+# Full stack behind an inspecting HTTPS proxy: BUILD_CA_BUNDLE=/path/ca.pem make dev-proxy
+dev-proxy:
+	docker compose -f compose.yaml -f deployment/compose.proxy-build.yaml build
+	docker compose up -d --no-build
+
+# Reset the synthetic demo tenant and reseed it (API must be running: make dev or make local).
+.PHONY: demo-reset
+demo-reset:
+	uv run python scripts/demo_reset.py

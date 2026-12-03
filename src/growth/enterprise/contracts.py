@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Literal, cast
 from uuid import UUID
 
@@ -14,7 +15,8 @@ Purpose = Literal[
     "commerce_personalization",
     "service_recovery",
 ]
-Domain = Literal["Marketing", "Advertising", "Sales", "Commerce", "Service"]
+# Four business domains (ADR 0007): Marketing owns owned channels and paid media audiences.
+Domain = Literal["Marketing", "Sales", "Commerce", "Service"]
 Tool = Literal[
     "trigger_approved_journey",
     "create_seller_task",
@@ -29,6 +31,7 @@ Signal = Literal[
     "product_interest",
     "service_risk",
     "case_resolved",
+    "order_fulfilled",
 ]
 SIGNAL_PURPOSE: dict[str, Purpose] = {
     "cart_abandoned": "cart_recovery",
@@ -37,18 +40,55 @@ SIGNAL_PURPOSE: dict[str, Purpose] = {
     "product_interest": "commerce_personalization",
     "service_risk": "service_recovery",
     "case_resolved": "service_recovery",
+    # Post-purchase onboarding is commerce personalization for consent and measurement.
+    "order_fulfilled": "commerce_personalization",
 }
-TOOLS: dict[str, Tool] = {
-    "Marketing": "trigger_approved_journey",
-    "Sales": "create_seller_task",
-    "Advertising": "activate_approved_audience",
-    "Commerce": "publish_product_recommendation",
-    "Service": "create_service_recovery_task",
+DOMAIN_TOOLS: dict[str, tuple[Tool, ...]] = {
+    "Marketing": ("trigger_approved_journey", "activate_approved_audience"),
+    "Sales": ("create_seller_task",),
+    "Commerce": ("publish_product_recommendation",),
+    "Service": ("create_service_recovery_task",),
 }
+# Primary governed tool per domain (the first entry above).
+TOOLS: dict[str, Tool] = {domain: tools[0] for domain, tools in DOMAIN_TOOLS.items()}
 
 
 def approval_defaults() -> list[Domain]:
-    return ["Advertising"]
+    return []
+
+
+def approval_tool_defaults() -> list[Tool]:
+    # Paid media audience activation always waits for a person, whatever the domain policy.
+    return ["activate_approved_audience"]
+
+
+OfferAudience = Literal["any", "hesitant", "engaged", "business"]
+ANY_AUDIENCE: tuple[OfferAudience, ...] = ("any",)
+
+
+class Offer(DTO):
+    """A business-approved offer (ADR-014). AI may choose it, never create or change it."""
+
+    id: Ref
+    name: str = Field(min_length=1, max_length=60)
+    # The exact approved customer-facing wording, inserted into the message verbatim.
+    text: str = Field(min_length=1, max_length=160, pattern=r"^[^{}<>]+$")
+    # Share of order value the offer gives away (0.10 for 10% off), used for the margin floor.
+    costRate: Decimal = Field(ge=0, le=1)
+    # Product contribution margin that must remain after the offer.
+    minMarginRate: Decimal = Field(default=Decimal("0.20"), ge=0, le=1)
+    journeys: list[Ref] = Field(min_length=1)
+    audiences: list[OfferAudience] = Field(default_factory=lambda: list(ANY_AUDIENCE), min_length=1)
+    validFrom: datetime | None = None
+    validUntil: datetime | None = None
+    # Budget: maximum customers granted this offer (reserved at planning, not at redemption).
+    maxGrants: int = Field(ge=1, le=1000000)
+    # No customer receives any offer more often than this.
+    maxPerCustomerDays: int = Field(default=30, ge=1, le=365)
+    # Share of offer-eligible customers who get the same message without the offer, so the
+    # offer's incremental effect can be measured.
+    holdoutFraction: float = Field(default=0.5, ge=0, le=0.9)
+    requiresApproval: bool = False
 
 
 class TenantConfig(DTO):
@@ -65,11 +105,62 @@ class TenantConfig(DTO):
     actionsPerHour: int = Field(default=1000, ge=1, le=1000000)
     contactHours: int = Field(default=24, ge=1, le=720)
     requireApproval: list[Domain] = Field(default_factory=approval_defaults)
+    requireApprovalTools: list[Tool] = Field(default_factory=approval_tool_defaults)
     simulationEnabled: bool = False
+    # Approved model profiles chosen by the tenant (ADR-013): one advises, one writes message
+    # copy inside approved templates. Neither grants authority; deterministic policy decides.
+    reasoningModel: Ref = "platform-default"
+    contentModel: Ref = "platform-default"
+    # Approved offers (ADR-014). Part of tenant policy: changing them requires a new policy
+    # version. Offers costing at least offerApprovalCostRate always wait for a person.
+    offers: list[Offer] = Field(default_factory=list, max_length=50)
+    offerApprovalCostRate: Decimal = Field(default=Decimal("0.15"), ge=0, le=1)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _upgrade_advertising_domain(cls, data: Any) -> Any:
+        """Read pre-0.6 configs (ADR-011): Advertising is part of Marketing.
+
+        A stored Advertising approval requirement becomes an approval requirement on the
+        paid-media audience tool, so no tenant loses a human-approval control on upgrade.
+        """
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        if "Advertising" in (data.get("allowedDomains") or []):
+            data["allowedDomains"] = [d for d in data["allowedDomains"] if d != "Advertising"]
+            if "Marketing" not in data["allowedDomains"]:
+                data["allowedDomains"].append("Marketing")
+        if "Advertising" in (data.get("requireApproval") or []):
+            data["requireApproval"] = [d for d in data["requireApproval"] if d != "Advertising"]
+            tools = list(data.get("requireApprovalTools") or approval_tool_defaults())
+            if "activate_approved_audience" not in tools:
+                tools.append("activate_approved_audience")
+            data["requireApprovalTools"] = tools
+        return data
+
+    def needs_approval(
+        self, domain: str, tool: str, message: "PersonalizedMessage | dict[str, Any] | None" = None
+    ) -> bool:
+        if domain in self.requireApproval or tool in self.requireApprovalTools:
+            return True
+        offer_id = (
+            message.get("offerId")
+            if isinstance(message, dict)
+            else getattr(message, "offerId", None)
+        )
+        offer = next((o for o in self.offers if o.id == offer_id), None) if offer_id else None
+        return bool(
+            offer and (offer.requiresApproval or offer.costRate >= self.offerApprovalCostRate)
+        )
 
 
 class Product(DTO):
     productRef: Ref
+    # Customer-facing catalog name, used in approved message copy (ADR-012).
+    name: str | None = Field(default=None, max_length=80, pattern=r"^[\w .,'&°/()+-]+$")
+    # Contribution margin rate from the catalog; offers fail closed when it is unknown (ADR-014).
+    marginRate: Decimal | None = Field(default=None, ge=0, le=1)
     inStock: bool
     entitled: bool = True
     priceCurrent: bool = True
@@ -93,6 +184,9 @@ class CustomerContext(DTO):
     leadFit: int = Field(default=0, ge=0, le=100)
     engagement: int = Field(default=0, ge=0, le=100)
     sellerTaskExists: bool = False
+    # Informational context from CRM / OMS; explained to people, never used for authorization.
+    openOpportunity: bool = False
+    fulfillmentDelayed: bool = False
     products: list[Product] = Field(default_factory=list, max_length=50)
     serviceRecovered: bool = False
     sourceAvailable: bool = True
@@ -146,6 +240,34 @@ class Advice(DTO):
     confidence: float = Field(ge=0, le=1)
 
 
+class PersonalizedMessage(DTO):
+    """An approved-template message whose AI-written slots passed deterministic policy (ADR-012)."""
+
+    templateId: Ref
+    templateVersion: Ref
+    # "model:<name>" when a configured model wrote at least one accepted slot, "baseline" for the
+    # deterministic context-aware copy, "default" when every slot is the approved default copy.
+    source: Ref
+    subject: str = Field(max_length=200)
+    body: str = Field(max_length=2000)
+    slots: dict[str, str]
+    personalizedSlots: list[Ref] = Field(default_factory=list)
+    checks: list[Ref]
+    rejected: list[Ref] = Field(default_factory=list)
+    hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    # Approved offer (ADR-014): the offer chosen for this customer, the approved wording sent,
+    # and the measurement arm ("offer", or "holdout" when the same message goes without it).
+    offerConsidered: Ref | None = None
+    offerId: Ref | None = None
+    offerText: str | None = Field(default=None, max_length=160)
+    offerArm: Literal["offer", "holdout"] | None = None
+
+
+class ModelSelection(DTO):
+    reasoningModel: Ref
+    contentModel: Ref
+
+
 class Candidate(DTO):
     domain: Domain
     tool: Tool
@@ -153,6 +275,10 @@ class Candidate(DTO):
     parameters: dict[str, str]
     reasonCodes: list[Ref]
     disposition: Literal["eligible", "suppressed", "recommendation"]
+    # Positive, deterministic evidence for an eligible candidate. Never grants authority.
+    rationale: list[Ref] = Field(default_factory=list, max_length=12)
+    # Journey candidates only: the exact message an approval binds and execution sends.
+    message: PersonalizedMessage | None = None
 
 
 class Decision(DTO):
@@ -199,9 +325,17 @@ class BudgetDraft(DTO):
 class IdentityBinding(DTO):
     customerRef: Ref
     region: Region
-    salesforceContact: str = Field(pattern=r"^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$")
-    adobeProfile: str = Field(pattern=r"^[A-Za-z0-9_.:-]{1,96}$")
-    shopifyCustomer: str = Field(pattern=r"^gid://shopify/Customer/[0-9]+$")
+    # Provider identifiers are optional individually; the tenant's connector template decides
+    # which are required. A binding missing a required identifier resolves no context.
+    salesforceContact: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$"
+    )
+    dynamicsContact: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+    )
+    adobeProfile: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.:-]{1,96}$")
+    shopifyCustomer: str | None = Field(default=None, pattern=r"^gid://shopify/Customer/[0-9]+$")
     shopifyVariants: list[str] = Field(default_factory=list, max_length=50)
 
     @model_validator(mode="after")
@@ -213,4 +347,45 @@ class IdentityBinding(DTO):
             for v in self.shopifyVariants
         ):
             raise ValueError("invalid product variant reference")
+        return self
+
+
+OutcomeKind = Literal[
+    "order_placed", "lead_converted", "audience_converted", "case_resolved", "retention_renewed"
+]
+# Outcomes that count as conversion for each experiment purpose.
+PURPOSE_OUTCOMES: dict[str, set[str]] = {
+    "cart_recovery": {"order_placed"},
+    "commerce_personalization": {"order_placed"},
+    "lead_qualification": {"lead_converted"},
+    "audience_activation": {"audience_converted", "order_placed"},
+    "service_recovery": {"retention_renewed", "order_placed"},
+}
+
+
+class OutcomeEvent(DTO):
+    """Authoritative business outcome (order, conversion, renewal) from a system of record."""
+
+    outcomeId: Ref
+    eventType: Literal["growth.outcome.v1"] = "growth.outcome.v1"
+    tenantId: Ref
+    region: Region
+    customerRef: Ref
+    outcome: OutcomeKind
+    occurredAt: datetime
+    source: Ref
+    amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    contributionMargin: Decimal | None = Field(
+        default=None, ge=-10000000, max_digits=12, decimal_places=2
+    )
+    currency: Currency | None = None
+
+    @model_validator(mode="after")
+    def consistent(self) -> "OutcomeEvent":
+        if self.occurredAt.tzinfo is None:
+            raise ValueError("occurredAt requires timezone")
+        if (self.amount is not None or self.contributionMargin is not None) != (
+            self.currency is not None
+        ):
+            raise ValueError("currency required exactly when a value is supplied")
         return self

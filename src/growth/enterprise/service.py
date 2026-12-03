@@ -12,10 +12,11 @@ from growth.contracts import Principal
 from growth.db import Tenant, now
 from growth.engine import DomainError
 from growth.enterprise.contracts import (
+    DOMAIN_TOOLS,
     SIGNAL_PURPOSE,
-    TOOLS,
     CustomerContext,
     Decision,
+    ModelSelection,
     Purpose,
     Region,
     Scope,
@@ -24,6 +25,8 @@ from growth.enterprise.contracts import (
     Tool,
 )
 from growth.enterprise.execution import Executor, SyntheticExecutor, validate_parameters
+from growth.enterprise.explain import explain
+from growth.enterprise.messaging import recheck
 from growth.enterprise.models import (
     Action,
     Assignment,
@@ -36,6 +39,9 @@ from growth.enterprise.models import (
     Receipt,
     Workflow,
 )
+from growth.enterprise.offers import OfferUsage
+from growth.enterprise.offers import experiment as offer_experiment
+from growth.enterprise.offers import recheck as recheck_offer
 from growth.enterprise.planning import DeterministicGateway, ModelGateway, build, eligibility
 from growth.enterprise.storage import aware, digest, journal, unit
 
@@ -56,7 +62,11 @@ class EnterpriseService:
         self.db, self.vendor_db, self.region = db, vendor_db, region
         self.context_resolver: Any = None
         self.connector_registry: Any = None
+        self.ad_reporting: Any = None
         self.gateway = gateway or DeterministicGateway()
+        from growth.enterprise.model_registry import ModelRegistry
+
+        self.models = ModelRegistry(self.gateway, "[]", region)
         self.executor = executor or SyntheticExecutor(vendor_db)
 
     def provision(self, config: TenantConfig, actor: str = "platform-bootstrap") -> None:
@@ -68,9 +78,11 @@ class EnterpriseService:
                 if row.region != config.region:
                     raise DomainError("TENANT_REGION_IMMUTABLE")
                 old = TenantConfig.model_validate(row.config)
+                # Model choice is advisory and changed through select_models (ADR-013).
+                advisory = {"simulationEnabled", "reasoningModel", "contentModel"}
                 if old.policyVersion == config.policyVersion and old.model_dump(
-                    exclude={"simulationEnabled"}
-                ) != config.model_dump(exclude={"simulationEnabled"}):
+                    exclude=advisory
+                ) != config.model_dump(exclude=advisory):
                     raise DomainError("POLICY_VERSION_REQUIRED")
                 row.config = config.model_dump(mode="json")
             else:
@@ -92,6 +104,36 @@ class EnterpriseService:
                 actor=actor,
             )
             journal(session, scope, "tenant.policy", "CONFIGURED")
+
+    def select_models(self, identity: Principal, selection: ModelSelection) -> TenantConfig:
+        """Tenant admin chooses approved model profiles; recorded in the audit journal."""
+        if not self.models.allowed(
+            selection.reasoningModel, "reasoning"
+        ) or not self.models.allowed(selection.contentModel, "content"):
+            raise DomainError("MODEL_NOT_APPROVED", 422)
+        with unit(self.db, identity.tenant, exclusive=True) as session:
+            config = self.config(session, identity.tenant, identity.region)
+            row = session.get(Organization, identity.tenant)
+            assert row is not None
+            updated = config.model_copy(update=selection.model_dump())
+            row.config = updated.model_dump(mode="json")
+            scope = Scope(
+                tenantId=config.tenantId,
+                region=config.region,
+                customerRef="system",
+                purpose="cart_recovery",
+                correlationId=str(uuid4()),
+                workflowId=digest([config.tenantId, "models"]),
+                policyVersion=config.policyVersion,
+                actor=identity.subject,
+            )
+            journal(
+                session,
+                scope,
+                "tenant.models",
+                f"{selection.reasoningModel}|{selection.contentModel}"[:96],
+            )
+            return updated
 
     def observe(self, tenant: str, wid: str) -> str:
         with unit(self.db, tenant) as session:
@@ -328,7 +370,15 @@ class EnterpriseService:
                 return dict(w.decision)
             config = self.config(session, tenant, w.region)
             context = self.context(session, w)
-            plan = build(w.signal, w.purpose, context, config, self.gateway)
+            plan = build(
+                w.signal,
+                w.purpose,
+                context,
+                config,
+                cast(ModelGateway, self.models.gateway(config.reasoningModel)),
+                writer=self.models.gateway(config.contentModel),
+                offer_usage=self._offer_usage(session, tenant, customer, config),
+            )
             experiment = f"{w.purpose}:{w.policy}"
             assigned = session.get(Assignment, (tenant, experiment, customer))
             if not assigned:
@@ -357,6 +407,26 @@ class EnterpriseService:
                 candidates=plan.candidates,
                 agents=plan.agents,
             )
+            if arm == "treatment":
+                # Offer grants are reserved at planning: the budget counts them, and the arm
+                # (offer or same message without it) is the offer experiment's assignment.
+                for candidate in plan.candidates:
+                    m = candidate.message
+                    if m and m.offerConsidered:
+                        offer_key = (
+                            tenant,
+                            offer_experiment(w.purpose, m.offerConsidered),
+                            customer,
+                        )
+                        if not session.get(Assignment, offer_key):
+                            session.add(
+                                Assignment(
+                                    tenant=tenant,
+                                    experiment=offer_key[1],
+                                    customer=customer,
+                                    arm="treatment" if m.offerArm == "offer" else "control",
+                                )
+                            )
             w.decision = decision.model_dump(mode="json")
             w.plan_hash = digest(w.decision)
             for candidate in plan.candidates:
@@ -369,7 +439,7 @@ class EnterpriseService:
                     else "HOLDOUT"
                     if (arm == "control" and candidate.domain != "Service")
                     else "AWAITING_APPROVAL"
-                    if (candidate.domain in config.requireApproval)
+                    if config.needs_approval(candidate.domain, candidate.tool, candidate.message)
                     else "PLANNED"
                 )
                 session.add(
@@ -429,6 +499,57 @@ class EnterpriseService:
         else:
             w.state = "SUPPRESSED"
 
+    @staticmethod
+    def _offer_usage(
+        session: Session, tenant: str, customer: str, config: TenantConfig
+    ) -> OfferUsage:
+        if not config.offers:
+            return OfferUsage()
+        grants: dict[str, int] = {}
+        for offer in config.offers:
+            grants[offer.id] = (
+                session.scalar(
+                    select(func.count())
+                    .select_from(Assignment)
+                    .where(
+                        Assignment.tenant == tenant,
+                        Assignment.experiment.like(f"%:offer-{offer.id}"),
+                        Assignment.arm == "treatment",
+                    )
+                )
+                or 0
+            )
+        last = session.scalar(
+            select(func.max(Assignment.created)).where(
+                Assignment.tenant == tenant,
+                Assignment.customer == customer,
+                Assignment.experiment.like("%:offer-%"),
+                Assignment.arm == "treatment",
+            )
+        )
+        return OfferUsage(grants=grants, last_offer_at=last)
+
+    @staticmethod
+    def _message(w: Workflow, a: Action) -> dict[str, Any] | None:
+        """The exact message the plan (and any approval) bound for this journey action."""
+        for c in (w.decision or {}).get("candidates", []):
+            if c.get("tool") == a.tool and c.get("parameters") == a.parameters:
+                message = c.get("message")
+                return dict(message) if message else None
+        return None
+
+    def _payload(self, w: Workflow, a: Action) -> dict[str, str]:
+        message = self._message(w, a) if a.tool == "trigger_approved_journey" else None
+        if not message:
+            return dict(a.parameters)
+        return {
+            **a.parameters,
+            "templateVersion": message["templateVersion"],
+            "subject": message["subject"],
+            "body": message["body"],
+            "messageHash": message["hash"],
+        }
+
     def _denied(
         self,
         session: Session,
@@ -446,7 +567,7 @@ class EnterpriseService:
             denied.append("POLICY_CHANGED")
         if w.purpose not in config.allowedPurposes or a.domain not in config.allowedDomains:
             denied.append("DOMAIN_OR_PURPOSE_DENIED")
-        if TOOLS.get(a.domain) != a.tool:
+        if a.tool not in DOMAIN_TOOLS.get(a.domain, ()):
             denied.append("TOOL_DENIED")
         if w.state in {"CANCELLED", "EXPIRED", "SUPPRESSED"} or aware(w.deadline) <= now():
             denied.append("WORKFLOW_NOT_EXECUTABLE")
@@ -458,7 +579,12 @@ class EnterpriseService:
             denied.append("CANDIDATE_CHANGED")
         elif match.disposition != "eligible":
             denied.extend(match.reasonCodes)
-        if a.domain in config.requireApproval and (
+        message = self._message(w, a)
+        if message:
+            # Content policy and any approved offer are re-checked just before sending.
+            denied.extend(recheck(message, context))
+            denied.extend(recheck_offer(message, context, config, now()))
+        if config.needs_approval(a.domain, a.tool, message) and (
             a.approved_hash != w.plan_hash
             or not a.approval_expires
             or aware(a.approval_expires) <= now()
@@ -541,8 +667,9 @@ class EnterpriseService:
                 config = self.config(session, tenant, w.region)
                 scope = self.scope(w)
                 tool = cast(Tool, a.tool)
+                payload = self._payload(w, a)
                 try:
-                    external = self.executor.status(scope, a.id, tool, a.parameters)
+                    external = self.executor.status(scope, a.id, tool, payload)
                 except AmbiguousVendorError:
                     a.state, a.reason = "RECONCILING", "STATUS_UNKNOWN"
                     journal(session, scope, "action.reconcile", "STATUS_UNKNOWN")
@@ -566,10 +693,10 @@ class EnterpriseService:
                 if a.attempts >= 3:
                     a.state, a.reason = "FAILED_REVIEW", "ATTEMPTS_EXHAUSTED"
                     continue
-                validate_parameters(a.tool, a.parameters)
+                validate_parameters(a.tool, payload)
                 a.attempts += 1
                 try:
-                    external = self.executor.execute(scope, a.id, tool, a.parameters)
+                    external = self.executor.execute(scope, a.id, tool, payload)
                 except AmbiguousVendorError:
                     a.state, a.reason = "RECONCILING", "ACK_TIMEOUT"
                 except RetryableVendorError:
@@ -663,7 +790,7 @@ class EnterpriseService:
                 select(Action).where(Action.tenant == w.tenant, Action.workflow == w.id)
             )
         )
-        return {
+        view: dict[str, Any] = {
             "workflowId": w.id,
             "generation": w.generation,
             "tenantId": w.tenant,
@@ -688,10 +815,13 @@ class EnterpriseService:
                     "attempts": a.attempts,
                     "externalRef": a.external_ref,
                     "parameters": a.parameters,
+                    "approvedBy": a.approver,
                 }
                 for a in actions
             ],
         }
+        view["explanation"] = explain(view)
+        return view
 
     def get(self, identity: Principal, wid: str) -> dict[str, Any]:
         with unit(self.db, identity.tenant) as session:
@@ -725,6 +855,43 @@ class EnterpriseService:
                 "items": [self._view(session, w) for w in rows[:limit]],
                 "nextCursor": rows[limit - 1].id if len(rows) > limit else None,
             }
+
+    def delivery(self, identity: Principal, wid: str) -> dict[str, Any]:
+        """Read delivery evidence for accepted contact actions and audit each observation.
+
+        Acceptance (a provider receipt) and delivery are different facts; only adapters with
+        an authoritative evidence source report delivered/failed. Others report simulated.
+        """
+        from growth.connectors.journeys import DeliveryEvidence, simulated_evidence
+
+        self.get(identity, wid)
+        with unit(self.db, identity.tenant) as session:
+            customer = self._workflow(session, identity.tenant, wid).customer
+        results = []
+        with unit(self.db, identity.tenant, customer) as session:
+            w = self._workflow(session, identity.tenant, wid)
+            scope = self.scope(w, identity.subject)
+            for a in session.scalars(
+                select(Action).where(Action.tenant == w.tenant, Action.workflow == wid)
+            ):
+                if a.state != "ACCEPTED" or a.tool not in CONTACT_TOOLS:
+                    continue
+                probe = getattr(self.executor, "evidence", None)
+                try:
+                    evidence: DeliveryEvidence = (
+                        probe(scope, a.id, cast(Tool, a.tool), a.parameters)
+                        if probe
+                        else simulated_evidence()
+                    )
+                except (AmbiguousVendorError, RetryableVendorError, PermanentVendorError):
+                    evidence = DeliveryEvidence(
+                        state="unknown", provider="evidence lookup", observedAt=now().isoformat()
+                    )
+                journal(session, scope, "action.delivery", evidence.state.upper())
+                results.append(
+                    {"actionId": a.id, "domain": a.domain, **evidence.model_dump(mode="json")}
+                )
+        return {"workflowId": wid, "evidence": results}
 
     def iter_audit(self, identity: Principal) -> Iterator[dict[str, Any]]:
         with unit(self.db, identity.tenant) as session:

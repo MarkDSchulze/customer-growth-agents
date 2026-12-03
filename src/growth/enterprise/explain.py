@@ -1,0 +1,368 @@
+"""Business explanations for governed decisions.
+
+Explanations are derived deterministically from recorded workflow state, reason codes and
+assessment findings. They describe what the policy gateway already decided; they never
+grant, change or infer authority, and they contain no customer PII beyond the opaque
+customer reference that the caller is already authorized to read.
+"""
+
+from typing import Any, TypedDict
+
+
+class SignalInfo(TypedDict):
+    title: str
+    stage: str
+    origin: str
+    opportunity: str
+    outcome: str
+
+
+SIGNALS: dict[str, SignalInfo] = {
+    "cart_abandoned": {
+        "title": "Abandoned cart",
+        "stage": "Purchase and conversion",
+        "origin": "Commerce",
+        "opportunity": "A known customer left eligible items in a cart without ordering.",
+        "outcome": "Cart recovery: order placed within the observation window.",
+    },
+    "lead_submitted": {
+        "title": "Lead submitted",
+        "stage": "Consideration and engagement",
+        "origin": "Marketing",
+        "opportunity": "A prospect asked to be contacted; fit and engagement may justify "
+        "seller follow-up and nurture.",
+        "outcome": "Lead conversion recorded by the CRM system of record.",
+    },
+    "audience_requested": {
+        "title": "Audience activation request",
+        "stage": "Awareness and acquisition",
+        "origin": "Marketing",
+        "opportunity": "A customer may be added to an approved paid-media audience.",
+        "outcome": "Qualified acquisition or conversion from the audience.",
+    },
+    "product_interest": {
+        "title": "Product interest",
+        "stage": "Consideration and engagement",
+        "origin": "Commerce",
+        "opportunity": "Repeated product interest suggests purchase intent and, for strong "
+        "fit, a seller conversation.",
+        "outcome": "Order placed or qualified opportunity within the observation window.",
+    },
+    "service_risk": {
+        "title": "Service risk",
+        "stage": "Service and experience management",
+        "origin": "Service",
+        "opportunity": "A service issue threatens the relationship; recovery outranks promotion.",
+        "outcome": "Case resolved and customer retained.",
+    },
+    "order_fulfilled": {
+        "title": "Order fulfillment update",
+        "stage": "Fulfillment and onboarding",
+        "origin": "Commerce",
+        "opportunity": "A purchased order reached fulfillment; onboarding can begin, or a delay "
+        "calls for proactive service instead of promotion.",
+        "outcome": "Repeat purchase after a successful first experience.",
+    },
+    "case_resolved": {
+        "title": "Case resolved",
+        "stage": "Retention, loyalty and expansion",
+        "origin": "Service",
+        "opportunity": "A resolved case allows re-evaluation of follow-up and retention "
+        "engagement.",
+        "outcome": "Retention or repeat purchase after recovery.",
+    },
+}
+
+TOOLS: dict[str, str] = {
+    "trigger_approved_journey": "Enroll the customer in an approved lifecycle journey",
+    "create_seller_task": "Create an internal seller follow-up task",
+    "activate_approved_audience": "Add the customer to an approved advertising audience",
+    "publish_product_recommendation": "Publish an eligible product recommendation",
+    "create_service_recovery_task": "Create an internal service recovery task",
+}
+
+# code -> (category, plain-language explanation)
+REASONS: dict[str, tuple[str, str]] = {
+    "ELIGIBLE": ("eligible", "All deterministic eligibility and policy checks passed."),
+    "SOURCE_UNAVAILABLE": (
+        "data",
+        "An authoritative source system was unavailable, so eligibility is unknown and the "
+        "action fails closed.",
+    ),
+    "IDENTITY_UNKNOWN": ("identity", "The customer identity could not be verified."),
+    "IDENTITY_CHANGED": (
+        "identity",
+        "The customer identity changed after the plan was made; the plan is no longer valid.",
+    ),
+    "PURPOSE_DENIED": (
+        "privacy",
+        "The customer's data is not authorized for this business purpose.",
+    ),
+    "CONTEXT_STALE": (
+        "data",
+        "Customer context is older than five minutes; stale data cannot authorize an action.",
+    ),
+    "CONSENT_DENIED": ("consent", "The customer has not consented to email contact."),
+    "ADVERTISING_CONSENT_DENIED": (
+        "consent",
+        "The customer has not given dedicated advertising consent.",
+    ),
+    "OPEN_CRITICAL_CASE": (
+        "service",
+        "An unresolved critical service case suppresses promotional activity; service "
+        "recovery takes priority.",
+    ),
+    "ORDER_COMPLETED": (
+        "commerce",
+        "The customer already ordered, so recovery or promotion is unnecessary.",
+    ),
+    "NO_ELIGIBLE_PRODUCT": (
+        "commerce",
+        "No product is in stock, entitled and at a current price, so none can be recommended.",
+    ),
+    "LEAD_UNQUALIFIED": (
+        "sales",
+        "Lead score is below the qualification threshold of 60; nurture instead of seller time.",
+    ),
+    "SELLER_TASK_EXISTS": (
+        "sales",
+        "A seller task already exists; a duplicate would waste seller time.",
+    ),
+    "RECOVERY_UNVERIFIED": (
+        "service",
+        "Service recovery is not confirmed by the service system, so retention contact waits.",
+    ),
+    "SERVICE_CONTEXT_UNVERIFIED": (
+        "service",
+        "The service system did not confirm a case requiring recovery work.",
+    ),
+    "FULFILLMENT_DELAYED": (
+        "commerce",
+        "The order system reports a fulfillment delay; promotion waits and Service reaches out "
+        "proactively.",
+    ),
+    "NO_FULFILLMENT_ISSUE": (
+        "service",
+        "The order system reports no fulfillment problem, so no recovery task is needed.",
+    ),
+    "DOMAIN_DENIED": ("governance", "This business domain is not enabled for the tenant."),
+    "DOMAIN_OR_PURPOSE_DENIED": (
+        "governance",
+        "The domain or purpose was disabled by tenant policy before execution.",
+    ),
+    "TOOL_DENIED": ("governance", "The requested tool is not authorized for this domain."),
+    "KILL_SWITCH": ("governance", "A tenant or global kill switch paused execution."),
+    "POLICY_CHANGED": (
+        "governance",
+        "The tenant policy version changed after planning; the old plan cannot execute.",
+    ),
+    "WORKFLOW_NOT_EXECUTABLE": (
+        "governance",
+        "The workflow was cancelled, expired or suppressed before execution.",
+    ),
+    "CANDIDATE_CHANGED": (
+        "governance",
+        "Re-evaluation with current context no longer produces this action.",
+    ),
+    "APPROVAL_REQUIRED": (
+        "approval",
+        "Human approval is required for this domain and was missing or expired.",
+    ),
+    "APPROVAL_EXPIRED": ("approval", "The approval window elapsed before a decision."),
+    "FREQUENCY_CAP": (
+        "consent",
+        "The customer was already contacted within the tenant's contact-frequency window.",
+    ),
+    "ACTION_QUOTA": ("governance", "The tenant hourly action quota was reached; retry later."),
+    "OBSERVE_ONLY": (
+        "execution",
+        "Simulation is disabled for this tenant, so the action was recorded but not executed.",
+    ),
+    "ATTEMPTS_EXHAUSTED": ("execution", "Bounded retries were exhausted; operator review."),
+    "VENDOR_UNAVAILABLE": ("execution", "The execution adapter was temporarily unavailable."),
+    "VENDOR_REJECTED": ("execution", "The execution adapter permanently rejected the action."),
+    "CONNECTOR_REJECTED": ("execution", "The connector rejected the status request."),
+    "ACK_TIMEOUT": (
+        "execution",
+        "The adapter did not acknowledge in time; the outcome is reconciled against the "
+        "authoritative receipt before any retry.",
+    ),
+    "STATUS_UNKNOWN": (
+        "execution",
+        "The adapter could not confirm status; nothing is resent until reconciled.",
+    ),
+}
+
+FINDINGS: dict[str, str] = {
+    "CRITICAL_CASE_OPEN": "Critical service case open",
+    "NO_CRITICAL_CASE": "No critical service case",
+    "RECOVERY_CONFIRMED": "Service recovery confirmed",
+    "ORDER_COMPLETED": "Recent order completed",
+    "NO_RECENT_ORDER": "No recent order",
+    "ELIGIBLE_PRODUCT_AVAILABLE": "Eligible product in stock at current price",
+    "NO_ELIGIBLE_PRODUCT": "No eligible product",
+    "PRICE_NOT_CURRENT": "Some prices are not current",
+    "PRIORITY_A": "Priority A lead (score 80+)",
+    "PRIORITY_B": "Priority B lead (score 60-79)",
+    "PRIORITY_C": "Priority C lead (score below 60)",
+    "STRATEGIC_ACCOUNT": "Strategic account",
+    "SELF_SERVICE_ACCOUNT": "Self-service account",
+    "SELLER_TASK_EXISTS": "Seller task already exists",
+    "EMAIL_CONSENT_GRANTED": "Email consent granted",
+    "CONSENT_DENIED": "No email consent",
+    "ENGAGEMENT_HIGH": "High engagement",
+    "ENGAGEMENT_LOW": "Low engagement",
+    "PROMOTION_SUPPRESSED_BY_SERVICE": "Promotion suppressed by Service",
+    "ADVERTISING_CONSENT_GRANTED": "Advertising consent granted",
+    "ADVERTISING_CONSENT_DENIED": "No advertising consent",
+    "APPROVED_JOURNEY_TEMPLATE": "Approved journey template",
+    "IN_STOCK_ENTITLED_CURRENT_PRICE": "In stock, entitled, current price",
+    "APPROVED_AUDIENCE_DEFINITION": "Approved audience definition",
+    "NO_SPEND_AUTHORITY": "No media spend authority",
+    "ROUTE_STRATEGIC_ACCOUNT_TEAM": "Route to strategic account team",
+    "ROUTE_INSIDE_SALES": "Route to inside sales",
+    "OPEN_OPPORTUNITY": "Open opportunity in CRM (read-only)",
+    "RETENTION_RISK": "Retention risk: low engagement after a service issue",
+    "ORDER_DELIVERED_ON_TIME": "Order delivered on time",
+    "PROACTIVE_RECOVERY": "Proactive recovery before the customer complains",
+    "FULFILLMENT_DELAYED": "Order fulfillment delayed (ERP/OMS)",
+}
+
+# Checks the policy gateway re-evaluates immediately before every consequential action.
+GATEWAY_CHECKS: list[str] = [
+    "Tenant and region scope",
+    "Verified identity and identity version",
+    "Purpose authorization",
+    "Channel consent",
+    "Critical service case",
+    "Order status",
+    "Inventory, entitlement and price freshness",
+    "Contact frequency",
+    "Human approval where required",
+    "Policy version",
+    "Tenant and global kill switches",
+    "Tool and parameter allow-list",
+]
+
+ACTION_STATUS: dict[str, str] = {
+    "PLANNED": "Planned; waiting for execution-time recheck",
+    "AWAITING_APPROVAL": "Waiting for human approval",
+    "EXECUTING": "Executing",
+    "RETRY_PENDING": "Retry scheduled after a safe failure",
+    "RECONCILING": "Reconciling an ambiguous adapter response",
+    "ACCEPTED": "Executed; adapter receipt recorded",
+    "SUPPRESSED": "Suppressed by policy",
+    "HOLDOUT": "Withheld; customer is in the control group",
+    "REJECTED": "Rejected",
+    "DRY_RUN": "Recorded only; execution disabled",
+    "CANCELLED": "Cancelled",
+    "EXPIRED": "Expired",
+    "FAILED_REVIEW": "Needs operator review",
+}
+
+NEXT_STEP: dict[str, str] = {
+    "RECEIVED": "The signal is queued for domain assessment.",
+    "PLANNED": "Eligible actions will be rechecked and executed.",
+    "EXECUTING": "Actions are executing or awaiting a safe retry.",
+    "APPROVAL_PENDING": "An administrator other than the requester must approve or reject "
+    "the bound plan.",
+    "COMPLETED": "The outcome is observed until an order, conversion or window expiry.",
+    "SUPPRESSED": "No customer-facing action. Re-evaluated only when a new signal arrives.",
+    "HOLDOUT": "The control group receives no action, which makes incremental lift measurable.",
+    "CANCELLED": "No further action.",
+    "EXPIRED": "The opportunity window closed without action.",
+    "FAILED_REVIEW": "Inspect the trace, confirm the adapter receipt, then replay. Replay "
+    "cannot duplicate an accepted action.",
+    "DRY_RUN": "Enable simulated execution for the tenant to execute future plans.",
+}
+
+
+def reason(code: str | None) -> dict[str, str]:
+    category, text = REASONS.get(code or "", ("other", (code or "").replace("_", " ").lower()))
+    return {"code": code or "", "category": category, "explanation": text}
+
+
+def explain(view: dict[str, Any]) -> dict[str, Any]:
+    signal = SIGNALS.get(view["signal"])
+    decision = view.get("decision") or {}
+    candidates = decision.get("candidates", [])
+    actions = []
+    for action in view["actions"]:
+        candidate: dict[str, Any] = next(
+            (
+                c
+                for c in candidates
+                if c["tool"] == action["tool"]
+                and c.get("parameters") == action.get("parameters", c.get("parameters"))
+            ),
+            next((c for c in candidates if c["tool"] == action["tool"]), {}),
+        )
+        planned = candidate.get("reasonCodes", [])
+        blocked = [] if action["state"] in {"ACCEPTED", "PLANNED"} else [action["reasonCode"]]
+        actions.append(
+            {
+                "domain": action["domain"],
+                "action": TOOLS.get(action["tool"], action["tool"]),
+                "status": ACTION_STATUS.get(action["state"], action["state"]),
+                "decision": "executed"
+                if action["state"] == "ACCEPTED"
+                else "suppressed"
+                if action["state"] == "SUPPRESSED"
+                else "withheld"
+                if action["state"] in {"HOLDOUT", "DRY_RUN"}
+                else "pending"
+                if action["state"] in {"PLANNED", "AWAITING_APPROVAL", "EXECUTING", "RETRY_PENDING"}
+                else "review",
+                "why": [reason(code) for code in dict.fromkeys(blocked + planned) if code],
+                # Positive evidence is shown only when policy did not block the action.
+                "rationale": []
+                if action["state"] in {"SUPPRESSED", "REJECTED"}
+                else [FINDINGS.get(code, code) for code in candidate.get("rationale", [])],
+                "evidence": action.get("externalRef"),
+                "approvedBy": action.get("approvedBy"),
+                "message": candidate.get("message"),
+            }
+        )
+    assessments = [
+        {
+            "domain": agent["domain"],
+            "role": agent.get("role", "growth"),
+            "actsOnSignal": agent.get("actsOnSignal", False),
+            "priority": (agent.get("advice") or {}).get("priority"),
+            "findings": [FINDINGS.get(f, f) for f in agent.get("findings", [])],
+        }
+        for agent in decision.get("agents", [])
+    ]
+    engaged = sorted({a["domain"] for a in view["actions"]})
+    executed = [a for a in actions if a["decision"] == "executed"]
+    suppressed = [a for a in actions if a["decision"] == "suppressed"]
+    if executed:
+        headline = f"{len(executed)} governed action(s) executed"
+    elif view["state"] == "APPROVAL_PENDING":
+        headline = "Waiting for human approval"
+    elif view["state"] == "HOLDOUT":
+        headline = "Withheld for measurement (control group)"
+    elif suppressed and len(suppressed) == len(actions):
+        headline = "Suppressed: " + reason(suppressed[0]["why"][0]["code"])["explanation"]
+    else:
+        headline = NEXT_STEP.get(view["state"], view["state"])
+    return {
+        "title": signal["title"] if signal else view["signal"],
+        "lifecycleStage": signal["stage"] if signal else "Unclassified",
+        "originDomain": signal["origin"] if signal else "Unknown",
+        "opportunity": signal["opportunity"] if signal else "",
+        "measuredOutcome": signal["outcome"] if signal else "",
+        "headline": headline,
+        "domainsEngaged": engaged,
+        "assessments": assessments,
+        "actions": actions,
+        "approvalRequired": any(
+            a["state"] == "AWAITING_APPROVAL"
+            or a.get("approvedBy")
+            or a.get("reasonCode") == "APPROVAL_REQUIRED"
+            for a in view["actions"]
+        ),
+        "gatewayChecks": GATEWAY_CHECKS,
+        "nextStep": NEXT_STEP.get(view["state"], ""),
+        "authority": "Deterministic policy gateway; models advise only.",
+    }

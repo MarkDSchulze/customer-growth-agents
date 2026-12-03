@@ -132,5 +132,11 @@ report = {
 args.output.parent.mkdir(parents=True, exist_ok=True)
 args.output.write_text(json.dumps(report, indent=2) + "\n")
 print(json.dumps(report, indent=2))
-if any(r[2] != "COMPLETED" for r in results) or report["endToEndP95Seconds"] > args.max_p95_seconds:
+# Eligible fixtures must either execute or be deliberately withheld by the tenant's holdout;
+# suppression, review, expiry or timeout fails the gate.
+if (
+    any(r[2] not in {"COMPLETED", "HOLDOUT"} for r in results)
+    or not any(r[2] == "COMPLETED" for r in results)
+    or report["endToEndP95Seconds"] > args.max_p95_seconds
+):
     raise SystemExit("Synthetic workload gate failed")

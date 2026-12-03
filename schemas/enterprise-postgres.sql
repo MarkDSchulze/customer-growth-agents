@@ -172,3 +172,23 @@ CREATE TABLE enterprise_action (
 CREATE INDEX enterprise_action_customer ON enterprise_action (tenant, customer, created);
 
 CREATE INDEX enterprise_action_queue ON enterprise_action (tenant, state, created);
+
+
+CREATE TABLE enterprise_outcome (
+	tenant VARCHAR(96) NOT NULL, 
+	id VARCHAR(96) NOT NULL, 
+	region VARCHAR(32) NOT NULL, 
+	customer VARCHAR(96) NOT NULL, 
+	kind VARCHAR(32) NOT NULL, 
+	amount_minor BIGINT, 
+	margin_minor BIGINT, 
+	currency VARCHAR(3), 
+	occurred TIMESTAMP WITH TIME ZONE NOT NULL, 
+	source VARCHAR(96) NOT NULL, 
+	digest VARCHAR(64) NOT NULL, 
+	PRIMARY KEY (tenant, id), 
+	CHECK (kind IN ('order_placed','lead_converted','audience_converted','case_resolved','retention_renewed')), 
+	CHECK (amount_minor IS NULL OR amount_minor >= 0)
+);
+
+CREATE INDEX enterprise_outcome_customer ON enterprise_outcome (tenant, customer, occurred);

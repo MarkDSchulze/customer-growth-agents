@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from typing import Any
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import StreamingResponse
 
 from growth.auth import Identity, require
@@ -11,6 +11,8 @@ from growth.enterprise.contracts import (
     BudgetDraft,
     CustomerContext,
     IdentityBinding,
+    ModelSelection,
+    OutcomeEvent,
     SignalEvent,
     TenantConfig,
 )
@@ -25,6 +27,14 @@ def routes(
     runtime_mode: str = "development",
 ) -> APIRouter:
     router = APIRouter(prefix="/v2", tags=["Enterprise orchestration"])
+
+    def reporting() -> Any:
+        from growth.connectors.advertising import AdReportingRegistry
+
+        # With no configured profiles, only synthetic reporting exists, and only in development.
+        return service.ad_reporting or AdReportingRegistry(
+            "{}", service.region, runtime_mode == "development"
+        )
 
     @router.put("/tenants")
     def provision(body: TenantConfig, identity: Identity) -> dict[str, str]:
@@ -49,7 +59,7 @@ def routes(
                 IdentityRecord(
                     tenant=identity.tenant,
                     customer=body.customerRef,
-                    shopify_customer=body.shopifyCustomer,
+                    shopify_customer=body.shopifyCustomer or "",
                     binding=body.model_dump(mode="json"),
                 )
             )
@@ -91,13 +101,36 @@ def routes(
         return {"accepted": accepted, "duplicate": not accepted}
 
     @router.post("/simulation/demo")
-    def demo(identity: Identity) -> dict[str, Any]:
+    def demo(
+        identity: Identity, population: int = Query(default=0, ge=0, le=1000)
+    ) -> dict[str, Any]:
+        """Seed the deterministic synthetic enterprise; ``population`` adds the experiment
+        cohort. Development runtime only."""
         require(identity, "admin")
         if runtime_mode != "development":
             raise DomainError("SYNTHETIC_FIXTURE_API_DISABLED", 403)
-        from growth.enterprise.demo import seed
+        from growth.enterprise.demo import epoch, seed
 
-        return {"workflows": seed(service, identity, execution)}
+        workflows = seed(service, identity, execution, population)
+        return {
+            "workflows": workflows,
+            "cohort": population,
+            "epoch": epoch(service, identity.tenant),
+        }
+
+    @router.get("/simulation/directory")
+    def directory(identity: Identity) -> dict[str, Any]:
+        """Synthetic source records (people, products, accounts, cases, campaigns) for display.
+        These stand in for systems of record; development runtime only."""
+        require(identity, "viewer", "operator", "admin")
+        if runtime_mode != "development":
+            raise DomainError("SYNTHETIC_FIXTURE_API_DISABLED", 403)
+        from growth.enterprise.demo_data import COHORT_SIZE
+        from growth.enterprise.demo_data import directory as records
+
+        with unit(service.db, identity.tenant) as session:
+            config = service.config(session, identity.tenant, identity.region)
+        return records(identity.tenant, config.policyVersion, config.holdoutFraction, COHORT_SIZE)
 
     @router.get("/tenant")
     def tenant(identity: Identity) -> dict[str, Any]:
@@ -111,6 +144,26 @@ def routes(
                 "execution": execution,
                 "liveActionsEnabled": False,
             }
+
+    @router.get("/models")
+    def models(identity: Identity) -> dict[str, Any]:
+        """Approved model profiles and this tenant's choice. No endpoints or credentials."""
+        require(identity, "viewer", "operator", "admin", "platform_admin")
+        with unit(service.db, identity.tenant) as session:
+            config = service.config(session, identity.tenant, identity.region)
+        return {
+            "profiles": service.models.catalog(),
+            "selection": {
+                "reasoningModel": config.reasoningModel,
+                "contentModel": config.contentModel,
+            },
+        }
+
+    @router.put("/models/selection")
+    def select_models(body: ModelSelection, identity: Identity) -> dict[str, str]:
+        require(identity, "admin")
+        updated = service.select_models(identity, body)
+        return {"reasoningModel": updated.reasoningModel, "contentModel": updated.contentModel}
 
     @router.put("/simulation/context")
     def fixture(body: CustomerContext, identity: Identity) -> dict[str, str]:
@@ -137,6 +190,65 @@ def routes(
             service.plan(identity.tenant, result["workflowId"])
             service.execute(identity.tenant, result["workflowId"])
         return result
+
+    @router.post("/outcomes", status_code=202)
+    def outcome(body: OutcomeEvent, identity: Identity) -> dict[str, Any]:
+        """Authoritative business outcome used for measurement and order suppression."""
+        require(identity, "producer", "admin")
+        import json
+
+        from growth.enterprise.measurement import record_outcome
+
+        binding = json.loads(source_bindings).get(body.source)
+        if (
+            not binding
+            or binding.get("tenantId") != identity.tenant
+            or binding.get("region") != identity.region
+        ):
+            raise DomainError("SOURCE_BINDING_DENIED", 403)
+        accepted = record_outcome(service, identity, body)
+        return {"accepted": accepted, "duplicate": not accepted}
+
+    @router.get("/catalog")
+    def catalog(identity: Identity) -> dict[str, Any]:
+        """Explanation catalog shared by the console; descriptive only, never authority."""
+        require(identity, "viewer", "operator", "admin", "platform_admin")
+        from growth.enterprise import explain
+
+        return {
+            "signals": explain.SIGNALS,
+            "tools": explain.TOOLS,
+            "reasons": {
+                code: {"category": category, "explanation": text}
+                for code, (category, text) in explain.REASONS.items()
+            },
+            "findings": explain.FINDINGS,
+            "gatewayChecks": explain.GATEWAY_CHECKS,
+        }
+
+    @router.get("/measurement")
+    def measurement(identity: Identity) -> dict[str, Any]:
+        require(identity, "viewer", "operator", "admin")
+        from growth.enterprise.measurement import report
+
+        return report(service, identity)
+
+    @router.get("/customers/{customer}/journey")
+    def customer_journey(
+        identity: Identity,
+        customer: str = Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"),
+    ) -> dict[str, Any]:
+        require(identity, "viewer", "operator", "admin")
+        from growth.enterprise.measurement import journey
+
+        return journey(service, identity, customer)
+
+    @router.get("/workflows/{wid}/trace")
+    def workflow_trace(wid: str, identity: Identity) -> dict[str, Any]:
+        require(identity, "operator", "admin")
+        from growth.enterprise.measurement import trace
+
+        return trace(service, identity, wid)
 
     @router.get("/workflows")
     def workflows(
@@ -223,6 +335,133 @@ def routes(
 
         return recommend(body)
 
+    @router.get("/connectors/catalog")
+    def connector_catalog(identity: Identity) -> dict[str, Any]:
+        """Capability discovery across all eight integration categories."""
+        require(identity, "viewer", "operator", "admin", "platform_admin")
+        from growth.connectors.catalog import catalog
+
+        configured = (
+            service.connector_registry.configured(identity.tenant)
+            if service.connector_registry
+            else {}
+        )
+        for name in reporting().available(identity.tenant):
+            configured[
+                {
+                    "google_ads": "google_ads",
+                    "meta": "meta_ads",
+                    "linkedin": "linkedin_ads",
+                    "synthetic": "synthetic_ads",
+                }[name]
+            ] = True
+        configured["synthetic_execution"] = True
+        configured["outcome_ingestion"] = True
+        providers = service.models.providers()
+        configured["microsoft_foundry"] = "azure_foundry" in providers
+        configured["openai_compatible"] = "openai_compatible" in providers
+        return catalog(configured)
+
+    @router.get("/advertising/performance")
+    def advertising_performance(
+        identity: Identity,
+        provider: str = Query(pattern="^(google_ads|meta|linkedin|synthetic)$"),
+        level: str = Query(default="campaign", pattern="^(account|campaign|ad_group|keyword|ad)$"),
+        since: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$"),
+        until: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    ) -> dict[str, Any]:
+        """Normalized read-only reporting. There is no endpoint that changes media."""
+        require(identity, "operator", "admin")
+        if "audience_activation" not in identity.purposes:
+            raise DomainError("PURPOSE_DENIED", 403)
+        from uuid import uuid4
+
+        from pydantic import ValidationError
+
+        from growth.adapters import PermanentVendorError, RetryableVendorError
+        from growth.connectors.advertising import CHANNEL, ReportRequest, summarize
+        from growth.enterprise.contracts import Scope
+        from growth.enterprise.storage import digest, journal
+
+        try:
+            request = ReportRequest.model_validate({"level": level, "since": since, "until": until})
+        except ValidationError:
+            raise DomainError("REPORT_WINDOW_INVALID", 422) from None
+        try:
+            rows = reporting().connector(identity.tenant, provider).report(request)
+        except PermanentVendorError as exc:
+            raise DomainError(str(exc) or "REPORTING_REJECTED", 409) from None
+        except RetryableVendorError:
+            raise DomainError("REPORTING_PROVIDER_UNAVAILABLE", 503) from None
+        with unit(service.db, identity.tenant) as session:
+            config = service.config(session, identity.tenant, identity.region)
+            journal(
+                session,
+                Scope(
+                    tenantId=identity.tenant,
+                    region=identity.region,
+                    customerRef="system",
+                    purpose="audience_activation",
+                    correlationId=str(uuid4()),
+                    workflowId=digest([identity.tenant, "reporting", provider, since, until]),
+                    policyVersion=config.policyVersion,
+                    actor=identity.subject,
+                ),
+                "connector.read",
+                f"{provider.upper()}:{level.upper()}:{len(rows)}",
+            )
+        totals = summarize(rows)
+        evidence = None
+        if len(totals) == 1:
+            ((currency, t),) = totals.items()
+            evidence = {
+                "currency": currency,
+                "channel": CHANNEL[provider],
+                "spend": float(t["spend"]),
+                "conversions": int(float(t["conversions"])),
+                # Conversion value approximates contribution; no margin model is applied.
+                "contribution": float(t["conversionValue"]),
+            }
+        # Channel evidence grouped by each row's channel (synthetic rows carry one; real
+        # providers map to a single channel). Currencies are never combined.
+        channels: dict[str, dict[str, float]] = {}
+        if evidence is not None:
+            for r in rows:
+                name = r.attribution.get("channel", CHANNEL[provider])
+                c = channels.setdefault(
+                    name, {"spend": 0.0, "conversions": 0.0, "contribution": 0.0, "clicks": 0.0}
+                )
+                c["spend"] += float(r.spend)
+                c["conversions"] += float(r.conversions)
+                c["contribution"] += float(r.conversionValue or 0)
+                c["clicks"] += r.clicks
+        return {
+            "provider": provider,
+            "level": level,
+            "channels": [
+                {
+                    "channel": k,
+                    "spend": round(v["spend"], 2),
+                    "conversions": int(v["conversions"]),
+                    "contribution": round(v["contribution"], 2),
+                    "clicks": int(v["clicks"]),
+                }
+                for k, v in sorted(channels.items())
+                if k in ("paid_search", "paid_social", "display")
+            ],
+            "rows": [r.model_dump(mode="json") for r in rows[:2000]],
+            "rowCount": len(rows),
+            "totalsByCurrency": totals,
+            "channelEvidence": evidence,
+            "dataClassification": "synthetic" if provider == "synthetic" else "provider_reported",
+            "readOnly": True,
+        }
+
+    @router.get("/workflows/{wid}/delivery")
+    def workflow_delivery(wid: str, identity: Identity) -> dict[str, Any]:
+        require(identity, "operator", "admin")
+        return service.delivery(identity, wid)
+
     @router.get("/connectors")
     def connectors(identity: Identity) -> dict[str, Any]:
         require(identity, "admin", "operator")
@@ -230,6 +469,7 @@ def routes(
             service.config(session, identity.tenant, identity.region)
         return {
             "liveActionsEnabled": False,
+            "reportingProviders": reporting().available(identity.tenant),
             "providers": service.connector_registry.capabilities(identity.tenant)
             if service.connector_registry
             else [
@@ -243,7 +483,7 @@ def routes(
         require(identity, "admin", "operator")
         from sqlalchemy import func, select
 
-        from growth.enterprise.models import Action, Outbox, Workflow
+        from growth.enterprise.models import Action, Outbox, Receipt, Workflow
 
         with unit(service.db, identity.tenant) as session:
             service.config(session, identity.tenant, identity.region)
@@ -296,9 +536,60 @@ def routes(
                     .group_by(Action.state)
                 ).all()
             )
+            by_domain: dict[str, dict[str, int]] = {}
+            for domain, state, count in session.execute(
+                select(Action.domain, Action.state, func.count())
+                .join(
+                    Workflow,
+                    (Workflow.tenant == Action.tenant) & (Workflow.id == Action.workflow),
+                )
+                .where(Action.tenant == identity.tenant, Workflow.purpose.in_(identity.purposes))
+                .group_by(Action.domain, Action.state)
+            ).all():
+                by_domain.setdefault(domain, {})[state] = count
+            domain_reasons: dict[str, dict[str, int]] = {}
+            for domain, reason, count in session.execute(
+                select(Action.domain, Action.reason, func.count())
+                .join(
+                    Workflow,
+                    (Workflow.tenant == Action.tenant) & (Workflow.id == Action.workflow),
+                )
+                .where(
+                    Action.tenant == identity.tenant,
+                    Workflow.purpose.in_(identity.purposes),
+                    Action.state == "SUPPRESSED",
+                )
+                .group_by(Action.domain, Action.reason)
+            ).all():
+                domain_reasons.setdefault(domain, {})[reason or "UNKNOWN"] = count
+            signals = dict(
+                session.execute(
+                    select(Workflow.signal, func.count())
+                    .where(
+                        Workflow.tenant == identity.tenant, Workflow.purpose.in_(identity.purposes)
+                    )
+                    .group_by(Workflow.signal)
+                ).all()
+            )
+            receipts = session.scalar(
+                select(func.count())
+                .select_from(Receipt)
+                .join(
+                    Workflow,
+                    (Workflow.tenant == Receipt.tenant) & (Workflow.id == Receipt.workflow),
+                )
+                .where(Receipt.tenant == identity.tenant, Workflow.purpose.in_(identity.purposes))
+            )
             return {
                 "actions": action_counts,
                 "workflows": counts,
+                "domains": {
+                    d: {"actions": by_domain.get(d, {}), "suppressions": domain_reasons.get(d, {})}
+                    for d in ("Marketing", "Sales", "Commerce", "Service")
+                },
+                "signals": signals,
+                # Distinct accepted event IDs that joined an existing workflow (no new actions).
+                "deduplicatedSignals": max(0, (receipts or 0) - sum(signals.values())),
                 "policyDenials": denied,
                 "outboxPending": pending,
                 "region": service.region,
