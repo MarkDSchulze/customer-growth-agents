@@ -111,14 +111,48 @@ export function SalesFocus({data, api, open}: {data: Workspace; api: Api; open: 
   </Panel>;
 }
 
+function reasonText(data: Workspace, code: string): string {
+  return data.catalog?.reasons[code]?.explanation ?? label(code);
+}
+
+/** Agent channel (ADR-015): customers' AI agents buying within verified mandates. */
+export function AgentChannel({data, open}: {data: Workspace; open: Open}) {
+  const rows = data.agentRequests;
+  return <Panel title="Agent channel" subtitle="Customers' AI agents: mandate check, governed quote, checkout and approvals">
+    {rows.length ? <table className="responsive"><thead><tr><th scope="col">Customer</th><th scope="col">Agent</th>
+      <th scope="col">Mandate check</th><th scope="col">Request</th><th scope="col">Quote</th><th scope="col">Checkout</th>
+      <th scope="col"><span className="sr-only">Open</span></th></tr></thead>
+      <tbody>{rows.map(r => <tr key={r.requestId}>
+        <td data-label="Customer">{nameOf(data, r.customerRef)}</td>
+        <td data-label="Agent"><code>{r.agentId}</code> · {r.agentPlatform.toUpperCase()}</td>
+        <td data-label="Mandate check">{r.status === 'VERIFIED'
+          ? <><Badge tone="green">Verified</Badge><span className="hint"> {r.mandate.scope} up to {money({[r.mandate.currency]: Number(r.mandate.maxAmount)})}{r.mandate.offersAllowed ? ' · offers allowed' : ''}</span></>
+          : <><Badge tone="red">Refused</Badge><span className="hint"> {r.reasons.map(c => reasonText(data, c)).join(' ')}</span></>}</td>
+        <td data-label="Request">{r.lines.map(l => `${l.quantity} × ${productName(data, l.productRef)}`).join(', ')}
+          {r.deliverBy && <span className="hint"> · by {r.deliverBy.slice(0, 10)}</span>}</td>
+        <td data-label="Quote">{r.quote ? <>{money({[r.quote.currency]: Number(r.quote.total)})}
+          {r.quote.offerId && <span className="hint"> · offer {r.quote.offerId}</span>}
+          {r.quote.deliveryPromise && <span className="hint"> · delivery {r.quote.deliveryPromise.slice(0, 10)}</span>}</> : '—'}</td>
+        <td data-label="Checkout">{r.checkoutAction ? <StateBadge state={r.checkoutAction.state}/> : r.status === 'REFUSED' ? 'Nothing executed' : '—'}
+          {r.sellerTask && <span className="hint"> · seller task created</span>}
+          {r.serviceTask && <span className="hint"> · service alerted</span>}</td>
+        <td>{r.workflowId && <button className="button subtle" onClick={() => open(r.workflowId!)}
+          aria-label={`Inspect agent request ${nameOf(data, r.customerRef)}`}>Inspect</button>}</td>
+      </tr>)}</tbody></table>
+      : <Empty>No agent requests yet. Seed the demo or connect an agent platform.</Empty>}
+    <p className="footnote">Mandates are verified by deterministic rules only. Agents see structured facts (price, stock, delivery promise, return policy) and approved offers verbatim; orders above the tenant threshold wait for a person. Payment tokens are simulated.</p>
+  </Panel>;
+}
+
 export function CommerceFocus({data, open}: {data: Workspace; open: Open}) {
   const products = data.directory?.products ?? [];
-  const carts = named(data).filter(w => w.actions.some(a => a.domain === 'Commerce'));
+  const carts = named(data).filter(w => w.signal !== 'agent_purchase_request' && w.actions.some(a => a.domain === 'Commerce'));
   const cohort = data.workflows.filter(w => w.customerRef.startsWith('cohort-'));
   const recovery = outcomesFor(data, 'cart_recovery');
   const orders = (recovery?.cohorts.treatment.conversions ?? 0) + (recovery?.cohorts.control.conversions ?? 0);
   const value = Object.values(recovery?.cohorts.treatment.attributedRevenueByCurrency ?? {})[0] ?? 0;
   return <>
+    <AgentChannel data={data} open={open}/>
     <div className="two-col">
       <Panel title="Product and inventory eligibility" subtitle="Authoritative stock, entitlement and price from the order system">
         {products.length ? <table className="responsive"><thead><tr><th scope="col">Product</th><th scope="col">Category</th>

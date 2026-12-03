@@ -93,7 +93,8 @@ test('operator approves advertising, checks delivery, inspects trace and uses th
   await accessible(page);
   await page.screenshot({path: 'test-results/workflow.png', fullPage: true});
 
-  await nav(page, 'Governance').click();
+  // Northline's agent order still waits for approval, so the menu item carries a count badge.
+  await page.getByRole('navigation', {name: 'Main navigation'}).getByRole('button', {name: /^Governance/}).click();
   const offers = page.getByRole('region', {name: 'Approved offers'});
   await expect(offers.getByText('TRAIL10', {exact: true})).toBeVisible();
   await expect(offers.getByText('Take 10% off your cart with code TRAIL10 at checkout.', {exact: false})).toBeVisible();
@@ -136,6 +137,13 @@ test('four distinct domain workspaces, measurement honesty and integrations', as
   await page.screenshot({path: 'test-results/sales.png', fullPage: true});
 
   await nav(page, 'Commerce').click();
+  // Agent channel (ADR-015): verified mandates check out; an unverified agent is refused.
+  const agents = page.getByRole('region', {name: 'Agent channel'});
+  await expect(agents.getByText('Verified').first()).toBeVisible();
+  await expect(agents.getByText('Refused')).toBeVisible();
+  await expect(agents.getByText('The agent could not prove who it is or who it acts for.')).toBeVisible();
+  await expect(agents.getByText('Awaiting approval').or(agents.getByText('awaiting approval')).first()).toBeVisible();
+  await page.screenshot({path: 'test-results/agent-channel.png'});
   await expect(page.getByText('out of stock · never recommended')).toBeVisible();
   await expect(page.getByRole('figure', {name: 'Cart recovery funnel'})).toBeVisible();
   await page.screenshot({path: 'test-results/commerce.png', fullPage: true});
@@ -155,7 +163,7 @@ test('four distinct domain workspaces, measurement honesty and integrations', as
   await nav(page, 'Integrations').click();
   for (const category of ['AI model and agent runtimes', 'CRM and Sales', 'Customer identity and CDP',
     'Marketing automation and journey execution', 'Advertising and media intelligence', 'Commerce',
-    'ERP, OMS, product and inventory context', 'Analytics and measurement'])
+    'ERP, OMS, product and inventory context', 'Analytics and measurement', 'Agent commerce protocols'])
     await expect(page.getByRole('heading', {name: category, exact: true})).toBeVisible();
   await expect(page.locator('.connector-row', {hasText: 'Braze'}).getByText('interface defined')).toBeVisible();
   await page.locator('.connector-row', {hasText: 'Microsoft Dynamics 365'}).getByText('Contract details').click();

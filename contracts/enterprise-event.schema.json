@@ -55,7 +55,8 @@
         "product_interest",
         "service_risk",
         "case_resolved",
-        "order_fulfilled"
+        "order_fulfilled",
+        "agent_purchase_request"
       ],
       "title": "Signal",
       "type": "string"

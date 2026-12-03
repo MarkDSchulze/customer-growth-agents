@@ -51,13 +51,24 @@ The **Run cross-domain demo** button on Overview seeds the same data without del
 | Omar Haddad | Fulfillment on time | Onboarding journey |
 | Hannah Schmidt | Retention risk after a resolved issue | Retention risk flagged; retention journey |
 
+**Agent channel stories (ADR-015)**, in Commerce → *Agent channel*:
+
+| Story | Agent | Decision you will see |
+|---|---|---|
+| AG1 Maya Chen | Shopping assistant (ACP-style) asks for trail running shoes delivered before Saturday | Mandate verified; stock and delivery promise check out; quote and checkout execute with a receipt |
+| AG2 Daniel Okafor | Personal shopper (UCP-style), after his case is resolved, buys the Ridgeline E-Mountain Bike | Mandate allows offers, so the approved offer RIDE5 applies within the 20% margin floor; checkout executes |
+| AG3 Aisha Khan (Northline Logistics) | Procurement agent (A2A) asks for 40 Basecamp tents | $21,960 is above the $5,000 threshold: seller task for the account team; checkout waits for a person, then the gateway rechecks and executes |
+| AG4 Priya Raman | An agent that cannot prove who it acts for | Refused with `AGENT_UNVERIFIED`; nothing executes |
+
+`make demo-reset` recreates all four identically (fixed IDs per demo epoch).
+
 ## Suggested recording sequence
 
 1. **Enterprise overview**: the proposition, *How Growth OS decides* (rules, AI reasoning, orchestration, people, all counted from the data), domain cards, lifecycle coverage, outcomes, scenario library.
 2. **Marketing**: segments with consent and engagement, executed journeys by template, suppressions (consent, critical case, delayed fulfillment).
 3. **Marketing · paid media** (same view, lower panels): Spring Prospecting audience eligibility (1 of 3); *Load reporting* → ROAS by campaign with the broad retargeting campaign flagged below target; *Draft allocation* (descriptive, no spend authority).
 4. **Sales**: lead and account board: scores, Priority A/B/C, routing, seller tasks, conversion.
-5. **Commerce**: catalog eligibility (the out-of-stock jacket is never recommended), cart recovery funnel for the cohort, named carts.
+5. **Commerce**: the *Agent channel* (verified mandates, governed quotes, Daniel's approved offer, Northline waiting for approval, the refused agent), catalog eligibility (the out-of-stock jacket is never recommended), cart recovery funnel for the cohort, named carts.
 6. **Service**: case queue: Daniel's critical case, promotions suppressed, recovery and retention.
 7. **Cross-domain orchestration**: Scenario library → Daniel Okafor → *Journey*; then *Inspect* the abandoned cart: the decision flow stops at *Policy gateway: Suppressed: open critical case*, and all five agent assessments are visible. Compare with Maya Chen's cart, which runs to *Outcome: order placed*.
 8. **Governance and approval**: Governance → *Review* Noah Williams → *Approve bound plan and recheck*; optionally pause and resume the tenant kill switch.

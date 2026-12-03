@@ -110,6 +110,7 @@ def bindings(config: Settings) -> dict[str, dict[str, str]]:
                 "audience_activation",
                 "commerce_personalization",
                 "service_recovery",
+                "agent_commerce",
             ],
         )
         result[source] = {"tenantId": identity.tenant, "region": identity.region}
@@ -203,6 +204,7 @@ async def event_loop(core: EnterpriseService, config: Settings, client: Client) 
                         "audience_activation",
                         "commerce_personalization",
                         "service_recovery",
+                        "agent_commerce",
                     ],
                 )
                 result = core.ingest(identity, event)

@@ -25,6 +25,7 @@ token = jwt.encode(
             "audience_activation",
             "commerce_personalization",
             "service_recovery",
+            "agent_commerce",
         ],
         "iat": now,
         "exp": now + timedelta(hours=1),

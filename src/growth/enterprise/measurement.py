@@ -43,7 +43,10 @@ def record_outcome(core: EnterpriseService, identity: Principal, event: OutcomeE
         raise DomainError("PURPOSE_DENIED", 403)
     if event.occurredAt > now() + timedelta(minutes=5):
         raise DomainError("EVENT_TIME_IN_FUTURE", 422)
-    fingerprint = digest(event.model_dump(mode="json"))
+    # Outcomes recorded before the channel field existed keep the same fingerprint.
+    fingerprint = digest(
+        event.model_dump(mode="json", exclude={"channel"} if event.channel is None else set())
+    )
     with unit(core.db, identity.tenant, event.customerRef) as session:
         config = core.config(session, identity.tenant, identity.region)
         existing = session.get(Outcome, (identity.tenant, event.outcomeId))
@@ -64,6 +67,7 @@ def record_outcome(core: EnterpriseService, identity: Principal, event: OutcomeE
                 occurred=event.occurredAt,
                 source=event.source,
                 digest=fingerprint,
+                channel=event.channel,
             )
         )
         if event.outcome == "order_placed":
@@ -238,6 +242,9 @@ def report(core: EnterpriseService, identity: Principal) -> dict[str, Any]:
     return {
         "northStar": "Incremental contribution margin per eligible customer",
         "experiments": experiments,
+        "agentChannel": agent_channel(core, identity)
+        if "agent_commerce" in identity.purposes
+        else None,
         "minimumArmSize": MIN_ARM_SIZE,
         "dataClassification": "synthetic" if core.connector_registry is None else "configured",
         "disclaimer": "Attributed revenue is not incremental revenue. Synthetic data is not "
@@ -351,3 +358,58 @@ def trace(core: EnterpriseService, identity: Principal, wid: str) -> dict[str, A
                 for r in records
             ],
         }
+
+
+def agent_channel(core: EnterpriseService, identity: Principal) -> dict[str, Any]:
+    """Agent channel funnel (ADR-015). Customer-initiated, so there is no holdout: attributed
+    outcomes only, never presented as incremental."""
+    from collections import Counter
+
+    from growth.enterprise.models import AgentRequestRecord
+
+    with unit(core.db, identity.tenant) as session:
+        rows = [
+            (r.status, list(r.reasons))
+            for r in session.scalars(
+                select(AgentRequestRecord).where(AgentRequestRecord.tenant == identity.tenant)
+            )
+        ]
+        states = list(
+            session.execute(
+                select(Action.tool, Action.state, Action.approver).where(
+                    Action.tenant == identity.tenant,
+                    Action.tool.in_(["issue_agent_quote", "create_agent_checkout"]),
+                )
+            ).all()
+        )
+        outcomes = [
+            (o.currency, o.amount_minor)
+            for o in session.scalars(
+                select(Outcome).where(Outcome.tenant == identity.tenant, Outcome.channel == "agent")
+            )
+        ]
+    verified = sum(status == "VERIFIED" for status, _ in rows)
+    refused = Counter(r[0] for status, r in rows if status == "REFUSED" and r)
+    checkouts = [s for s in states if s[0] == "create_agent_checkout"]
+    completed = sum(s[1] == "ACCEPTED" for s in checkouts)
+    revenue: dict[str, float] = defaultdict(float)
+    for currency, amount in outcomes:
+        if currency and amount is not None:
+            revenue[currency] += amount / 100
+    return {
+        "requests": len(rows),
+        "verified": verified,
+        "refused": sum(refused.values()),
+        "refusedByReason": dict(refused),
+        "quotesIssued": sum(s[0] == "issue_agent_quote" and s[1] == "ACCEPTED" for s in states),
+        "checkoutsCompleted": completed,
+        "checkoutsAwaitingApproval": sum(s[1] == "AWAITING_APPROVAL" for s in checkouts),
+        "checkoutsApproved": sum(bool(s[2]) for s in checkouts),
+        "checkoutsSuppressed": sum(s[1] == "SUPPRESSED" for s in checkouts),
+        "conversionRate": completed / verified if verified else None,
+        "agentOutcomes": len(outcomes),
+        "attributedRevenueByCurrency": dict(revenue),
+        "evidenceLevel": "not_randomized",
+        "interpretation": "Agent purchases are customer-initiated and never withheld, so there is "
+        "no control group. Revenue through the agent channel is attributed, not incremental.",
+    }

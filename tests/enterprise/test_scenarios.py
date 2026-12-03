@@ -308,9 +308,17 @@ def test_tenant_policy_holdout_creates_measurable_control(enterprise):
 
 @pytest.mark.parametrize("execution", ["inline", "temporal"])
 def test_demo_stories_hold_in_inline_and_deferred_worker_modes(enterprise, execution):
+    from growth.enterprise.demo import demo_config
+
+    enterprise.provision(demo_config("tenant-demo", "us-east-1"))
     results = seed(enterprise, identity(), execution)
     # In durable mode the worker executes later, after every story's context has advanced.
-    states = [enterprise.execute("tenant-demo", r["workflowId"])["state"] for r in results]
+    states = [
+        enterprise.execute("tenant-demo", r["workflowId"])["state"]
+        if r["workflowId"]
+        else r["status"]
+        for r in results
+    ]
     by_story = [(r["story"], r["signal"], s) for r, s in zip(results, states, strict=True)]
     assert by_story == [
         ("A", "cart_abandoned", "COMPLETED"),
@@ -329,6 +337,10 @@ def test_demo_stories_hold_in_inline_and_deferred_worker_modes(enterprise, execu
         ("J1", "order_fulfilled", "COMPLETED"),
         ("J2", "order_fulfilled", "COMPLETED"),
         ("K", "case_resolved", "COMPLETED"),
+        ("AG1", "agent_purchase_request", "COMPLETED"),
+        ("AG2", "agent_purchase_request", "COMPLETED"),
+        ("AG3", "agent_purchase_request", "APPROVAL_PENDING"),
+        ("AG4", "agent_purchase_request", "REFUSED"),
     ]
 
 
@@ -341,7 +353,7 @@ def test_demo_policy_cohort_reset_and_deterministic_reseed(tmp_path):
     Base.metadata.create_all(db)
     VendorBase.metadata.create_all(vendor)
     core = EnterpriseService(db, vendor)
-    first = seed(core, identity(), "inline", population=60)
+    first = [r for r in seed(core, identity(), "inline", population=60) if r["workflowId"]]
     states = {
         (r["story"], r["signal"]): core.get(identity(), r["workflowId"])["state"] for r in first
     }
@@ -359,7 +371,7 @@ def test_demo_policy_cohort_reset_and_deterministic_reseed(tmp_path):
         reset(db, vendor, "tenant-real", "us-east-1", "test")
     counts = reset(db, vendor, "tenant-demo", "us-east-1", "test")
     assert counts["enterprise_workflow"] == len(first) + 60 and epoch(core, "tenant-demo") == 1
-    second = seed(core, identity(), "inline", population=60)
+    second = [r for r in seed(core, identity(), "inline", population=60) if r["workflowId"]]
     again = {
         (r["story"], r["signal"]): core.get(identity(), r["workflowId"])["state"] for r in second
     }

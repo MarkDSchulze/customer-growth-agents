@@ -35,6 +35,27 @@ export type ActionExplanation = {
   evidence: string | null;
   approvedBy: string | null;
   message?: PersonalizedMessage | null;
+  quote?: AgentQuote | null;
+};
+
+export type AgentQuote = {
+  quoteId: string; requestId: string; mandateId: string;
+  lines: {productRef: string; name: string; quantity: number; unitPrice: string; lineTotal: string}[];
+  subtotal: string; offerId: string | null; offerText: string | null; discount: string; total: string;
+  currency: string; deliveryPromise: string | null; deliverBy: string | null; returnPolicy: string;
+  issuedAt: string; validUntil: string; hash: string;
+};
+
+type ActionRef = {actionId: string; state: string; reasonCode: string | null; externalRef: string | null; approvedBy: string | null} | null;
+
+export type AgentRequest = {
+  requestId: string; customerRef: string; agentId: string; agentPlatform: string;
+  mandate: {mandateId: string; scope: string; maxAmount: string; currency: string; expiresAt: string;
+    offersAllowed: boolean; verification: string};
+  intent: string; lines: {productRef: string; quantity: number}[]; deliverBy: string | null;
+  status: 'VERIFIED' | 'REFUSED'; reasons: string[]; createdAt: string; workflowId: string | null;
+  workflowState: string | null; quote: AgentQuote | null; quoteAction: ActionRef; checkoutAction: ActionRef;
+  sellerTask: ActionRef; serviceTask: ActionRef;
 };
 
 export type Assessment = {

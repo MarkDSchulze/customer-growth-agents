@@ -4,6 +4,7 @@ from datetime import timedelta
 from typing import Any, Literal, Protocol, cast
 
 from growth.db import now
+from growth.enterprise.agent_commerce import AgentRequestView, build_quote, mandate_refusals
 from growth.enterprise.contracts import (
     DOMAIN_TOOLS,
     Advice,
@@ -154,6 +155,7 @@ def build(
     assess: bool = True,
     writer: object | None = None,
     offer_usage: "OfferUsage | None" = None,
+    agent: "AgentRequestView | None" = None,
 ) -> Plan:
     # Only minimized typed facts cross the model boundary. Models never supply tools or recipients.
     facts = {
@@ -303,6 +305,60 @@ def build(
             else ["SERVICE_CONTEXT_UNVERIFIED"],
             ["CRITICAL_CASE_OPEN" if context.severeCase else "RECOVERY_CONFIRMED"],
         )
+    if signal == "agent_purchase_request" and agent is not None:
+        # Agentic commerce (ADR-015): customer-initiated, so no holdout and no promotional
+        # suppression; the mandate, quote and service state decide, and people approve big orders.
+        at = now()
+        quote, problems = build_quote(agent, context, tenant, offer_usage or OfferUsage(), at)
+        total = quote.total if quote else None
+        evidence = ["MANDATE_VERIFIED", "PRICE_CURRENT", "IN_STOCK"]
+        if agent.request.deliverBy:
+            evidence.append("DELIVERY_FEASIBLE")
+        if quote and quote.offerId:
+            evidence.append("APPROVED_OFFER_INCLUDED")
+        rid = {"requestId": agent.request.requestId}
+        quote_denials = mandate_refusals(agent.mandate, tenant, context, at, "quote", total)
+        add("Commerce", 85, rid, quote_denials + problems, evidence, tool="issue_agent_quote")
+        candidates[-1] = candidates[-1].model_copy(update={"quote": quote})
+        large = quote is not None and quote.total > tenant.agentCheckoutApprovalAbove
+        if agent.request.intent == "purchase":
+            held = (
+                ["AGENT_PURCHASE_HELD_FOR_SERVICE"]
+                if context.severeCase and tenant.agentCriticalCasePolicy == "hold"
+                else []
+            )
+            add(
+                "Commerce",
+                84,
+                rid,
+                mandate_refusals(agent.mandate, tenant, context, at, "purchase", total)
+                + problems
+                + held,
+                evidence + (["HUMAN_APPROVAL_REQUIRED"] if large else []),
+                tool="create_agent_checkout",
+            )
+            candidates[-1] = candidates[-1].model_copy(update={"quote": quote})
+        if large:
+            add(
+                "Sales",
+                80,
+                {"taskType": "agent-order-review"},
+                quote_denials,
+                [
+                    "LARGE_AGENT_ORDER",
+                    "ROUTE_STRATEGIC_ACCOUNT_TEAM"
+                    if context.accountTier == "strategic"
+                    else "ROUTE_INSIDE_SALES",
+                ],
+            )
+        if context.severeCase:
+            add(
+                "Service",
+                95,
+                {"taskType": "service-recovery"},
+                [],
+                ["CRITICAL_CASE_OPEN", "AGENT_PURCHASE_DURING_CASE"],
+            )
     if assess:
         # Governed personalization (ADR-012): a configured model may write the approved template's
         # slots; deterministic policy checks every slot. The decision stores the exact message, so

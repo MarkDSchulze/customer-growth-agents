@@ -26,6 +26,142 @@ components:
       - workflowId
       title: ActionIntent
       type: object
+    AgentLine:
+      additionalProperties: false
+      properties:
+        productRef:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Productref
+          type: string
+        quantity:
+          maximum: 1000.0
+          minimum: 1.0
+          title: Quantity
+          type: integer
+      required:
+      - productRef
+      - quantity
+      title: AgentLine
+      type: object
+    AgentMandate:
+      additionalProperties: false
+      description: 'What a customer''s (or account''s) AI agent may do on the principal''s
+        behalf (ADR-015).
+
+
+        Validity is decided by deterministic rules only; a model never judges a mandate.'
+      properties:
+        agentId:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Agentid
+          type: string
+        agentPlatform:
+          enum:
+          - ucp
+          - acp
+          - a2a
+          - mcp
+          - direct
+          title: Agentplatform
+          type: string
+        allowedMerchants:
+          items:
+            pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+            type: string
+          maxItems: 50
+          minItems: 1
+          title: Allowedmerchants
+          type: array
+        currency:
+          pattern: ^[A-Z]{3}$
+          title: Currency
+          type: string
+        expiresAt:
+          format: date-time
+          title: Expiresat
+          type: string
+        mandateId:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Mandateid
+          type: string
+        maxAmount:
+          anyOf:
+          - minimum: 0.0
+            type: number
+          - type: string
+          title: Maxamount
+        offersAllowed:
+          default: false
+          title: Offersallowed
+          type: boolean
+        principal:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Principal
+          type: string
+        scope:
+          enum:
+          - browse
+          - quote
+          - purchase
+          title: Scope
+          type: string
+        verification:
+          enum:
+          - verified
+          - unverified
+          - revoked
+          title: Verification
+          type: string
+      required:
+      - mandateId
+      - agentId
+      - agentPlatform
+      - principal
+      - scope
+      - maxAmount
+      - currency
+      - allowedMerchants
+      - expiresAt
+      - verification
+      title: AgentMandate
+      type: object
+    AgentPurchaseRequest:
+      additionalProperties: false
+      properties:
+        deliverBy:
+          anyOf:
+          - format: date-time
+            type: string
+          - type: 'null'
+          title: Deliverby
+        intent:
+          default: purchase
+          enum:
+          - quote
+          - purchase
+          title: Intent
+          type: string
+        lines:
+          items:
+            $ref: '#/components/schemas/AgentLine'
+          maxItems: 20
+          minItems: 1
+          title: Lines
+          type: array
+        mandateId:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Mandateid
+          type: string
+        requestId:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Requestid
+          type: string
+      required:
+      - requestId
+      - mandateId
+      - lines
+      title: AgentPurchaseRequest
+      type: object
     ApprovalCommand:
       additionalProperties: false
       properties:
@@ -197,6 +333,7 @@ components:
             - audience_activation
             - commerce_personalization
             - service_recovery
+            - agent_commerce
             type: string
           title: Purposeallowed
           type: array
@@ -512,6 +649,17 @@ components:
           - type: string
           - type: 'null'
           title: Amount
+        channel:
+          anyOf:
+          - enum:
+            - web
+            - store
+            - agent
+            - seller
+            - service
+            type: string
+          - type: 'null'
+          title: Channel
         contributionMargin:
           anyOf:
           - minimum: -10000000.0
@@ -584,6 +732,13 @@ components:
           pattern: ^[A-Z]{3}$
           title: Currency
           type: string
+        deliveryDays:
+          anyOf:
+          - maximum: 90.0
+            minimum: 0.0
+            type: integer
+          - type: 'null'
+          title: Deliverydays
         entitled:
           default: true
           title: Entitled
@@ -606,6 +761,13 @@ components:
             type: string
           - type: 'null'
           title: Name
+        price:
+          anyOf:
+          - minimum: 0.0
+            type: number
+          - type: string
+          - type: 'null'
+          title: Price
         priceCurrent:
           default: true
           title: Pricecurrent
@@ -614,6 +776,12 @@ components:
           pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
           title: Productref
           type: string
+        stockQuantity:
+          anyOf:
+          - minimum: 0.0
+            type: integer
+          - type: 'null'
+          title: Stockquantity
       required:
       - productRef
       - inStock
@@ -668,6 +836,7 @@ components:
           - service_risk
           - case_resolved
           - order_fulfilled
+          - agent_purchase_request
           title: Signal
           type: string
         source:
@@ -752,6 +921,48 @@ components:
           minimum: 1.0
           title: Actionsperhour
           type: integer
+        agentCheckoutApprovalAbove:
+          anyOf:
+          - minimum: 0.0
+            type: number
+          - type: string
+          default: '5000'
+          title: Agentcheckoutapprovalabove
+        agentCommerceEnabled:
+          default: false
+          title: Agentcommerceenabled
+          type: boolean
+        agentCriticalCasePolicy:
+          default: allow_without_offers
+          enum:
+          - allow_without_offers
+          - hold
+          title: Agentcriticalcasepolicy
+          type: string
+        agentIds:
+          items:
+            pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+            type: string
+          maxItems: 500
+          title: Agentids
+          type: array
+        agentPlatforms:
+          items:
+            enum:
+            - ucp
+            - acp
+            - a2a
+            - mcp
+            - direct
+            type: string
+          title: Agentplatforms
+          type: array
+        agentQuoteValidityMinutes:
+          default: 30
+          maximum: 1440.0
+          minimum: 1.0
+          title: Agentquotevalidityminutes
+          type: integer
         allowedDomains:
           items:
             enum:
@@ -770,6 +981,7 @@ components:
             - audience_activation
             - commerce_personalization
             - service_recovery
+            - agent_commerce
             type: string
           title: Allowedpurposes
           type: array
@@ -854,9 +1066,16 @@ components:
             - activate_approved_audience
             - publish_product_recommendation
             - create_service_recovery_task
+            - issue_agent_quote
+            - create_agent_checkout
             type: string
           title: Requireapprovaltools
           type: array
+        returnPolicy:
+          default: Unused items can be returned within 30 days for a refund.
+          maxLength: 200
+          title: Returnpolicy
+          type: string
         signalsPerMinute:
           default: 1000
           maximum: 100000.0
@@ -908,7 +1127,7 @@ components:
       type: http
 info:
   title: Customer Growth Agents
-  version: 2.2.0
+  version: 2.3.0
 openapi: 3.1.0
 paths:
   /healthz:
@@ -1547,6 +1766,148 @@ paths:
       security:
       - HTTPBearer: []
       summary: Advertising Performance
+      tags:
+      - Enterprise orchestration
+  /v2/agent/catalog:
+    get:
+      description: 'Agent-legible catalog: governed facts and approved offers verbatim,
+        nothing else.'
+      operationId: agent_catalog_v2_agent_catalog_get
+      parameters:
+      - in: query
+        name: mandate
+        required: true
+        schema:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Mandate
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Agent Catalog V2 Agent Catalog Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Agent Catalog
+      tags:
+      - Enterprise orchestration
+  /v2/agent/mandates:
+    post:
+      description: An agent platform presents a customer's mandate; validity is decided
+        by rules only.
+      operationId: agent_mandate_v2_agent_mandates_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMandate'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Agent Mandate V2 Agent Mandates Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Agent Mandate
+      tags:
+      - Enterprise orchestration
+  /v2/agent/mandates/{mandate_id}/revoke:
+    post:
+      operationId: agent_mandate_revoke_v2_agent_mandates__mandate_id__revoke_post
+      parameters:
+      - in: path
+        name: mandate_id
+        required: true
+        schema:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Mandate Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: string
+                title: Response Agent Mandate Revoke V2 Agent Mandates  Mandate Id  Revoke
+                  Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Agent Mandate Revoke
+      tags:
+      - Enterprise orchestration
+  /v2/agent/requests:
+    get:
+      operationId: agent_requests_v2_agent_requests_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Agent Requests V2 Agent Requests Get
+                type: object
+          description: Successful Response
+      security:
+      - HTTPBearer: []
+      summary: Agent Requests
+      tags:
+      - Enterprise orchestration
+    post:
+      operationId: agent_request_v2_agent_requests_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPurchaseRequest'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Agent Request V2 Agent Requests Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Agent Request
       tags:
       - Enterprise orchestration
   /v2/audit/export:

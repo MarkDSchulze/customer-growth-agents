@@ -29,6 +29,7 @@ Category = Literal[
     "commerce",
     "erp_oms_pim",
     "analytics_measurement",
+    "agent_commerce",
 ]
 CATEGORY_LABELS: dict[str, str] = {
     "ai_runtime": "AI model and agent runtimes",
@@ -39,6 +40,7 @@ CATEGORY_LABELS: dict[str, str] = {
     "commerce": "Commerce",
     "erp_oms_pim": "ERP, OMS, product and inventory context",
     "analytics_measurement": "Analytics and measurement",
+    "agent_commerce": "Agent commerce protocols",
 }
 Maturity = Literal[
     "interface_defined",

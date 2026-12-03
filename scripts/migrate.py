@@ -58,6 +58,21 @@ with db.begin() as conn:
                 raise TypeError("PostgreSQL driver required")
             outcome_connection.execute(Path("schemas/003-outcomes.sql").read_text())
         conn.execute(text("INSERT INTO schema_migration (version) VALUES (3)"))
+    present_v4 = conn.scalar(text("SELECT version FROM schema_migration WHERE version=4"))
+    if present_v4 is None:
+        if db.dialect.name == "postgresql":
+            agent_connection = conn.connection.driver_connection
+            if not isinstance(agent_connection, psycopg.Connection):
+                raise TypeError("PostgreSQL driver required")
+            agent_connection.execute(Path("schemas/004-agent-commerce.sql").read_text())
+        else:
+            # SQLite developer databases created before v4 lack the nullable outcome column.
+            columns = {
+                row[1] for row in conn.execute(text("PRAGMA table_info(enterprise_outcome)"))
+            }
+            if "channel" not in columns:
+                conn.execute(text("ALTER TABLE enterprise_outcome ADD COLUMN channel VARCHAR(16)"))
+        conn.execute(text("INSERT INTO schema_migration (version) VALUES (4)"))
     if db.dialect.name == "postgresql" and os.environ.get("GROWTH_APP_DB_PASSWORD"):
         raw = conn.connection.driver_connection
         if not isinstance(raw, psycopg.Connection):
@@ -89,6 +104,10 @@ with db.begin() as conn:
             "GRANT SELECT, INSERT ON enterprise_event_receipt, enterprise_assignment, "
             "enterprise_audit, enterprise_order_evidence, enterprise_outcome TO growth_app"
         )
+        raw.execute(
+            "GRANT SELECT, INSERT, UPDATE ON enterprise_agent_mandate, enterprise_agent_request "
+            "TO growth_app"
+        )
 print(
-    "Schema version 3 ready. Rollback is application rollback; preserve audit and vendor receipts."
+    "Schema version 4 ready. Rollback is application rollback; preserve audit and vendor receipts."
 )

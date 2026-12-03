@@ -47,7 +47,12 @@ CATALOG: list[ProductRecord] = [
         "sku-trail-pack-30", "Trail Pack 30L", "Packs", Decimal("129.00"), 42, Decimal("0.38")
     ),
     ProductRecord(
-        "sku-basecamp-tent-4p", "Basecamp Tent 4P", "Shelter", Decimal("549.00"), 9, Decimal("0.31")
+        "sku-basecamp-tent-4p",
+        "Basecamp Tent 4P",
+        "Shelter",
+        Decimal("549.00"),
+        64,
+        Decimal("0.31"),
     ),
     ProductRecord(
         "sku-alpine-shell-m",
@@ -157,12 +162,19 @@ BASE_CONTEXT: dict[str, Any] = {
 }
 
 
+# Order-system delivery promise (days) by category, for agent quotes (ADR-015).
+DELIVERY_DAYS = {"Bikes": 4, "Shelter": 3, "Corporate": 10}
+
+
 def products(*skus: str) -> list[dict[str, Any]]:
     return [
         {
             "productRef": s,
             "name": PRODUCTS[s].name,
             "marginRate": str(PRODUCTS[s].margin),
+            "price": str(PRODUCTS[s].price),
+            "stockQuantity": PRODUCTS[s].stock,
+            "deliveryDays": DELIVERY_DAYS.get(PRODUCTS[s].category, 2),
             "inStock": PRODUCTS[s].stock > 0,
             "entitled": True,
             "priceCurrent": True,
@@ -564,7 +576,7 @@ def assigned_control(tenant: str, customer: str, purpose: str, policy: str, hold
     """Mirror of the service's stable assignment (sha256 over tenant, customer, experiment)."""
     from growth.enterprise.storage import digest
 
-    if purpose == "service_recovery":
+    if purpose in ("service_recovery", "agent_commerce"):
         return False
     experiment = f"{purpose}:{policy}"
     return int(digest([tenant, customer, experiment])[:16], 16) / 2**64 < holdout
@@ -634,3 +646,96 @@ def directory(tenant: str, policy: str, holdout: float, size: int = COHORT_SIZE)
         ],
         "campaigns": CAMPAIGNS,
     }
+
+
+@dataclass(frozen=True)
+class AgentStory:
+    """A customer's (or account buyer's) AI agent buying through the agent channel (ADR-015)."""
+
+    key: str
+    title: str
+    demonstrates: str
+    principal_story: str  # the Story whose customer the agent acts for
+    agent_id: str
+    platform: str
+    max_amount: str
+    offers_allowed: bool
+    verification: str
+    sku: str
+    quantity: int
+    context: dict[str, Any]
+    deliver_by_saturday: bool = False
+
+
+AGENT_IDS = ["agent-everyday-assistant", "agent-personal-shopper", "agent-northline-procurement"]
+AGENT_STORIES: list[AgentStory] = [
+    AgentStory(
+        "AG1",
+        "Maya's shopping assistant buys trail shoes for Saturday",
+        "Verified mandate, stock and delivery promise check out; checkout executes with a receipt.",
+        "A",
+        "agent-everyday-assistant",
+        "acp",
+        "400.00",
+        False,
+        "verified",
+        "sku-ridge-runner-9",
+        1,
+        {"products": products("sku-ridge-runner-9")},
+        deliver_by_saturday=True,
+    ),
+    AgentStory(
+        "AG2",
+        "Daniel's agent comes back to buy the e-bike",
+        "After his case is resolved, his agent buys; the approved offer applies within the margin "
+        "floor because the mandate allows offers.",
+        "E",
+        "agent-personal-shopper",
+        "ucp",
+        "5000.00",
+        True,
+        "verified",
+        "sku-ridgeline-ebike",
+        1,
+        {
+            "severeCase": False,
+            "serviceRecovered": True,
+            "products": products("sku-ridgeline-ebike"),
+        },
+    ),
+    AgentStory(
+        "AG3",
+        "Northline's procurement agent orders 40 tents",
+        "Above the approval threshold: a seller task goes to the account team and checkout waits "
+        "for a person; after approval the gateway rechecks and executes.",
+        "D",
+        "agent-northline-procurement",
+        "a2a",
+        "30000.00",
+        False,
+        "verified",
+        "sku-basecamp-tent-4p",
+        40,
+        {
+            "accountTier": "strategic",
+            "leadFit": 81,
+            "engagement": 77,
+            "products": products("sku-basecamp-tent-4p"),
+        },
+    ),
+    AgentStory(
+        "AG4",
+        "An unverified agent is refused",
+        "The agent cannot prove who it acts for; the request is refused with a reason code and "
+        "nothing executes.",
+        "F",
+        "agent-everyday-assistant",
+        "mcp",
+        "400.00",
+        False,
+        "unverified",
+        "sku-ridge-runner-9",
+        1,
+        {"emailConsent": False, "products": products("sku-ridge-runner-9")},
+    ),
+]

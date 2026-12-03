@@ -44,6 +44,7 @@ else:
                 "audience_activation",
                 "commerce_personalization",
                 "service_recovery",
+                "agent_commerce",
             ],
             "iss": "growth-local",
             "aud": "growth-api",

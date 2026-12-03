@@ -71,6 +71,14 @@ SIGNALS: dict[str, SignalInfo] = {
         "engagement.",
         "outcome": "Retention or repeat purchase after recovery.",
     },
+    "agent_purchase_request": {
+        "title": "Agent purchase request",
+        "stage": "Purchase and conversion",
+        "origin": "Commerce",
+        "opportunity": "The customer's own AI agent asked to buy or quote within a verified "
+        "mandate; Growth OS answers with governed facts, a sealed quote and checkout.",
+        "outcome": "Agent checkout completed (order placed through the agent channel).",
+    },
 }
 
 TOOLS: dict[str, str] = {
@@ -79,6 +87,8 @@ TOOLS: dict[str, str] = {
     "activate_approved_audience": "Add the customer to an approved advertising audience",
     "publish_product_recommendation": "Publish an eligible product recommendation",
     "create_service_recovery_task": "Create an internal service recovery task",
+    "issue_agent_quote": "Issue a governed quote to the customer's AI agent",
+    "create_agent_checkout": "Create the agent checkout with a delegated payment token",
 }
 
 # code -> (category, plain-language explanation)
@@ -187,6 +197,44 @@ REASONS: dict[str, tuple[str, str]] = {
         "The adapter did not acknowledge in time; the outcome is reconciled against the "
         "authoritative receipt before any retry.",
     ),
+    "AGENT_COMMERCE_DISABLED": ("agent", "Agent commerce is not enabled for this tenant."),
+    "AGENT_PLATFORM_NOT_ALLOWED": (
+        "agent",
+        "The agent's platform is not on this tenant's allow-list.",
+    ),
+    "AGENT_UNKNOWN": ("agent", "The agent is not in this tenant's agent registry."),
+    "AGENT_UNVERIFIED": ("agent", "The agent could not prove who it is or who it acts for."),
+    "MANDATE_REVOKED": ("agent", "The customer revoked the agent's mandate."),
+    "MANDATE_EXPIRED": ("agent", "The agent's mandate has expired."),
+    "MANDATE_SCOPE_INSUFFICIENT": (
+        "agent",
+        "The mandate does not allow this step (for example, quote-only cannot buy).",
+    ),
+    "MANDATE_AMOUNT_EXCEEDED": ("agent", "The order is above the mandate's spending limit."),
+    "MANDATE_PRINCIPAL_MISMATCH": (
+        "agent",
+        "The person the agent claims to act for does not match a verified customer.",
+    ),
+    "MANDATE_MERCHANT_NOT_ALLOWED": ("agent", "The mandate does not allow buying from us."),
+    "AGENT_REQUEST_MISSING": ("agent", "The agent's request record could not be found."),
+    "PRODUCT_UNKNOWN": ("commerce", "A requested product is not in the catalog."),
+    "OUT_OF_STOCK": ("commerce", "Not enough stock to fulfil the requested quantity."),
+    "NOT_ENTITLED": ("commerce", "The customer is not entitled to buy this product."),
+    "DELIVERY_INFEASIBLE": (
+        "commerce",
+        "The delivery promise from the order system cannot meet the requested date.",
+    ),
+    "QUOTE_MISSING": ("commerce", "No valid quote exists for this checkout."),
+    "QUOTE_EXPIRED": ("commerce", "The quote expired before checkout; a new quote is needed."),
+    "QUOTE_PRICE_CHANGED": (
+        "commerce",
+        "A price changed after the quote was issued; the quote no longer holds.",
+    ),
+    "QUOTE_ALTERED": ("commerce", "The stored quote no longer matches its seal."),
+    "AGENT_PURCHASE_HELD_FOR_SERVICE": (
+        "service",
+        "Tenant policy holds agent purchases while a critical service case is open.",
+    ),
     "STATUS_UNKNOWN": (
         "execution",
         "The adapter could not confirm status; nothing is resent until reconciled.",
@@ -226,6 +274,14 @@ FINDINGS: dict[str, str] = {
     "ORDER_DELIVERED_ON_TIME": "Order delivered on time",
     "PROACTIVE_RECOVERY": "Proactive recovery before the customer complains",
     "FULFILLMENT_DELAYED": "Order fulfillment delayed (ERP/OMS)",
+    "MANDATE_VERIFIED": "Agent mandate verified",
+    "PRICE_CURRENT": "Price current",
+    "IN_STOCK": "In stock for the requested quantity",
+    "DELIVERY_FEASIBLE": "Delivery promise meets the requested date",
+    "APPROVED_OFFER_INCLUDED": "Approved offer included (mandate allows offers)",
+    "HUMAN_APPROVAL_REQUIRED": "Above the agent checkout threshold: a person approves",
+    "LARGE_AGENT_ORDER": "Large agent order for account review",
+    "AGENT_PURCHASE_DURING_CASE": "Customer-initiated purchase during an open case; no offer",
 }
 
 # Checks the policy gateway re-evaluates immediately before every consequential action.
@@ -242,6 +298,7 @@ GATEWAY_CHECKS: list[str] = [
     "Policy version",
     "Tenant and global kill switches",
     "Tool and parameter allow-list",
+    "Agent mandate, quote validity and price (agent commerce)",
 ]
 
 ACTION_STATUS: dict[str, str] = {
@@ -321,6 +378,7 @@ def explain(view: dict[str, Any]) -> dict[str, Any]:
                 "evidence": action.get("externalRef"),
                 "approvedBy": action.get("approvedBy"),
                 "message": candidate.get("message"),
+                "quote": candidate.get("quote"),
             }
         )
     assessments = [

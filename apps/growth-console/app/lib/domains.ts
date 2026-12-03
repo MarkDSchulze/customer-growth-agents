@@ -42,10 +42,10 @@ export const DOMAINS: DomainInfo[] = [
   {
     name: 'Commerce', icon: ShoppingBag, color: 'teal',
     mission: 'Turns purchase intent into eligible recommendations using authoritative order, inventory and price context.',
-    signals: ['cart_abandoned', 'product_interest'],
+    signals: ['cart_abandoned', 'product_interest', 'agent_purchase_request'],
     tool: 'publish_product_recommendation', toolLabel: 'Eligible product recommendation',
-    purposes: ['cart_recovery', 'commerce_personalization'],
-    controls: ['Order status', 'Inventory and entitlement', 'Price freshness', 'Critical service case suppression'],
+    purposes: ['cart_recovery', 'commerce_personalization', 'agent_commerce'],
+    controls: ['Order status', 'Inventory and entitlement', 'Price freshness', 'Critical service case suppression', 'Agent mandate, quote and checkout'],
     outcomes: ['Cart recovery', 'Conversion', 'Order value'],
     limits: ['No price, discount or order mutation'],
   },

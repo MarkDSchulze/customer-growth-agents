@@ -63,7 +63,7 @@ def window(days=7):
 def test_catalog_covers_all_categories_and_is_conservative():
     result = catalog()
     assert set(result["categories"]) == {c.category for c in CATALOG}
-    assert len(result["categories"]) == 8
+    assert len(result["categories"]) == 9
     keys = {c.key for c in CATALOG}
     assert {
         "salesforce",
@@ -931,7 +931,7 @@ def test_integration_api_catalog_reporting_and_delivery(enterprise):
     until = (date.today() - timedelta(days=1)).isoformat()
     with TestClient(app, headers={"Authorization": "Bearer " + token()}) as client:
         result = client.get("/v2/connectors/catalog").json()
-        assert len(result["categories"]) == 8 and result["liveActionsEnabled"] is False
+        assert len(result["categories"]) == 9 and result["liveActionsEnabled"] is False
         configured = {c["key"] for c in result["connectors"] if c["configured"]}
         assert {"synthetic_execution", "synthetic_ads", "outcome_ingestion"} <= configured
         assert "adobe_journey_optimizer" not in configured

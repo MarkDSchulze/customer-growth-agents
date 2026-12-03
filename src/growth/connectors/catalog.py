@@ -477,6 +477,68 @@ CATALOG: list[ConnectorDescriptor] = [
         sandbox="Synthetic producers in this repository.",
         maturity="mock_implemented",
     ),
+    # 9. Agent commerce protocols (ADR-015) ---------------------------------------------
+    _d(
+        provider="UCP-style agent requests",
+        key="agent_protocol_ucp",
+        category="agent_commerce",
+        description="Maps UCP-style agent mandates and carts onto the neutral AgentMandate and "
+        "agent_purchase_request contract. Illustrative mapping; not validated against a "
+        "published protocol version.",
+        auth="hmac_webhook",
+        objects=["agent mandate", "cart", "delivery window"],
+        read_operations=["Inbound mapping only (connectors/agent_protocols.from_ucp)"],
+        purposes=["agent_commerce"],
+        consent_requirements=["Mandate verified by deterministic rules before any action"],
+        rate_limits=RateLimit(description="Tenant signal quota applies"),
+        freshness="Per request",
+        pagination="Not applicable",
+        idempotency="Request ID is the aggregate; replays return the original verdict.",
+        audit_events=["agent.mandate", "agent.request"],
+        sandbox="No external endpoint is ever called.",
+        maturity="mock_implemented",
+        prohibited=["Payment capture", "Price or offer creation by the agent"],
+    ),
+    _d(
+        provider="ACP-style agent checkout",
+        key="agent_protocol_acp",
+        category="agent_commerce",
+        description="Maps ACP-style checkout sessions with delegated payment allowances onto the "
+        "neutral contract; checkout uses a simulated delegated-payment token. Illustrative "
+        "mapping; not validated against a published protocol version.",
+        auth="hmac_webhook",
+        objects=["checkout session", "delegated payment allowance"],
+        read_operations=["Inbound mapping only (connectors/agent_protocols.from_acp)"],
+        purposes=["agent_commerce"],
+        consent_requirements=["Mandate verified by deterministic rules before any action"],
+        rate_limits=RateLimit(description="Tenant signal quota applies"),
+        freshness="Per request",
+        pagination="Not applicable",
+        idempotency="Checkout keyed by the action's stable key; the simulated payment token is "
+        "derived from the sealed quote.",
+        audit_events=["agent.request", "action.result"],
+        sandbox="No payment provider or external endpoint is ever contacted.",
+        maturity="mock_implemented",
+        prohibited=["Real payment tokens or card data", "Charging beyond the sealed quote"],
+    ),
+    _d(
+        provider="A2A and MCP agent access",
+        key="agent_protocol_a2a_mcp",
+        category="agent_commerce",
+        description="Agents on A2A or MCP can present mandates directly in the neutral contract "
+        "(POST /v2/agent/mandates, /v2/agent/requests). No protocol-specific adapter yet.",
+        auth="oauth2_client_credentials",
+        objects=["agent mandate", "purchase request"],
+        read_operations=["GET /v2/agent/catalog (governed facts)"],
+        purposes=["agent_commerce"],
+        rate_limits=RateLimit(description="Not implemented"),
+        freshness="Not implemented",
+        pagination="Not implemented",
+        idempotency="Request ID is the aggregate.",
+        audit_events=[],
+        sandbox="Not implemented",
+        maturity="interface_defined",
+    ),
 ]
 
 

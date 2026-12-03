@@ -198,3 +198,38 @@ class Outcome(Base):
     occurred: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     source: Mapped[str] = mapped_column(String(96))
     digest: Mapped[str] = mapped_column(String(64))
+    # Channel of the outcome, for example "agent" when a customer's AI agent bought (ADR-015).
+    channel: Mapped[str | None] = mapped_column(String(16), nullable=True)
+
+
+class AgentMandateRecord(Base):
+    """A customer's AI-agent mandate as presented and verified (ADR-015)."""
+
+    __tablename__ = "enterprise_agent_mandate"
+    tenant: Mapped[str] = mapped_column(String(96), primary_key=True)
+    id: Mapped[str] = mapped_column(String(96), primary_key=True)
+    customer: Mapped[str] = mapped_column(String(96))
+    mandate: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class AgentRequestRecord(Base):
+    """An agent's purchase or quote request and its deterministic mandate verdict (ADR-015)."""
+
+    __tablename__ = "enterprise_agent_request"
+    __table_args__ = (
+        Index("enterprise_agent_request_created", "tenant", "created"),
+        CheckConstraint("status IN ('VERIFIED','REFUSED')"),
+    )
+    tenant: Mapped[str] = mapped_column(String(96), primary_key=True)
+    id: Mapped[str] = mapped_column(String(96), primary_key=True)
+    mandate: Mapped[str] = mapped_column(String(96))
+    customer: Mapped[str] = mapped_column(String(96))
+    agent: Mapped[str] = mapped_column(String(96))
+    platform: Mapped[str] = mapped_column(String(16))
+    request: Mapped[dict[str, Any]] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(16))
+    reasons: Mapped[list[str]] = mapped_column(JSON)
+    workflow: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

@@ -11,6 +11,7 @@ records), so a reset produces identical scenarios with fresh durable workflow ID
 """
 
 import random
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import NAMESPACE_URL, uuid4, uuid5
@@ -21,6 +22,7 @@ from growth.contracts import Principal
 from growth.db import now
 from growth.engine import DomainError
 from growth.enterprise.contracts import (
+    DEFAULT_PURPOSES,
     CustomerContext,
     Offer,
     OutcomeEvent,
@@ -28,11 +30,14 @@ from growth.enterprise.contracts import (
     TenantConfig,
 )
 from growth.enterprise.demo_data import (
+    AGENT_IDS,
+    AGENT_STORIES,
     BASE_CONTEXT,
     BRAND,
     COHORT_SEED,
     DEMO_HOLDOUT,
     DEMO_POLICY,
+    PRODUCTS,
     STORIES,
     cohort,
     order,
@@ -63,7 +68,21 @@ DEMO_OFFERS = [
         maxGrants=60,
         maxPerCustomerDays=30,
         holdoutFraction=0.5,
-    )
+    ),
+    # Agent channel (ADR-015): offered to agents whose mandate allows offers, within a 20%
+    # margin floor. Customer-initiated purchases are not held out.
+    Offer(
+        id="RIDE5",
+        name="5% off for returning customers",
+        text="Returning customers save 5% on this order.",
+        costRate=Decimal("0.05"),
+        minMarginRate=Decimal("0.20"),
+        journeys=["agent-commerce"],
+        audiences=["any"],
+        maxGrants=50,
+        maxPerCustomerDays=30,
+        holdoutFraction=0,
+    ),
 ]
 
 
@@ -76,6 +95,11 @@ def demo_config(tenant: str, region: str) -> TenantConfig:
         holdoutFraction=DEMO_HOLDOUT,
         simulationEnabled=True,
         offers=DEMO_OFFERS,
+        allowedPurposes=[*DEFAULT_PURPOSES, "agent_commerce"],
+        agentCommerceEnabled=True,
+        agentPlatforms=["ucp", "acp", "a2a", "mcp", "direct"],
+        agentIds=AGENT_IDS,
+        agentCheckoutApprovalAbove=Decimal("5000"),
     )
 
 
@@ -97,6 +121,7 @@ def _outcome(
     customer: str,
     outcome_id: str,
     spec: tuple[str, str | None, str | None],
+    channel: str | None = None,
 ) -> None:
     from growth.enterprise.measurement import record_outcome
 
@@ -120,6 +145,7 @@ def _outcome(
                     "amount": Decimal(amount) if amount else None,
                     "contributionMargin": Decimal(margin) if margin else None,
                     "currency": "USD" if amount else None,
+                    "channel": channel,
                 }
             ),
         )
@@ -242,6 +268,99 @@ def seed(
         if rng.random() < probability:
             sku = member.cart[0]
             _outcome(core, identity, member.ref, f"synthetic-cohort-{index:04d}", order(sku))
+    results += seed_agents(core, identity, execution, run, config)
+    return results
+
+
+def _saturday(at: Any) -> Any:
+    """The next Saturday at least three days away (deterministic delivery deadline)."""
+    days = (5 - at.weekday()) % 7
+    return (at + timedelta(days=days + (7 if days < 3 else 0))).replace(
+        hour=23, minute=0, second=0, microsecond=0
+    )
+
+
+def seed_agents(
+    core: EnterpriseService, identity: Principal, execution: str, run: int, config: TenantConfig
+) -> list[dict[str, Any]]:
+    """Agent channel stories (ADR-015): deterministic and reset by demo-reset."""
+    from growth.enterprise import agent_channel
+    from growth.enterprise.contracts import AgentMandate, AgentPurchaseRequest
+
+    stories = {s.key: s for s in STORIES}
+    results = []
+    for agent in AGENT_STORIES:
+        story = stories[agent.principal_story]
+        customer = story_ref(story, identity.tenant, config.policyVersion, config.holdoutFraction)
+        at = now()
+        core.fixture(
+            identity,
+            CustomerContext.model_validate(
+                {
+                    "customerRef": customer,
+                    "region": identity.region,
+                    "observedAt": at,
+                    **BASE_CONTEXT,
+                    **agent.context,
+                }
+            ),
+        )
+        mandate = AgentMandate(
+            mandateId=f"mandate-e{run}-{agent.key}",
+            agentId=agent.agent_id,
+            agentPlatform=agent.platform,
+            principal=customer,
+            scope="purchase",
+            maxAmount=Decimal(agent.max_amount),
+            currency="USD",
+            allowedMerchants=[config.brand],
+            expiresAt=at + timedelta(days=30),
+            offersAllowed=agent.offers_allowed,
+            verification=agent.verification,
+        )
+        agent_channel.register_mandate(core, identity, mandate)
+        request = AgentPurchaseRequest(
+            requestId=f"agent-e{run}-{agent.key}",
+            mandateId=mandate.mandateId,
+            lines=[{"productRef": agent.sku, "quantity": agent.quantity}],
+            deliverBy=_saturday(at) if agent.deliver_by_saturday else None,
+        )
+        result = agent_channel.submit_request(core, identity, request)
+        if result.get("workflowId"):
+            core.plan(identity.tenant, result["workflowId"])
+            view = core.execute(identity.tenant, result["workflowId"])
+            checkout = next(
+                (a for a in view["actions"] if a["tool"] == "create_agent_checkout"), None
+            )
+            if checkout and checkout["state"] == "ACCEPTED":
+                quote = next(
+                    c["quote"]
+                    for c in view["decision"]["candidates"]
+                    if c["tool"] == "create_agent_checkout"
+                )
+                margin = Decimal(str(quote["total"])) - sum(
+                    Decimal(str(line["lineTotal"])) * (1 - PRODUCTS[line["productRef"]].margin)
+                    for line in quote["lines"]
+                )
+                _outcome(
+                    core,
+                    identity,
+                    customer,
+                    f"synthetic-agent-{agent.key}",
+                    ("order_placed", str(quote["total"]), str(margin.quantize(Decimal("0.01")))),
+                    channel="agent",
+                )
+        results.append(
+            {
+                **result,
+                "story": agent.key,
+                "storyTitle": agent.title,
+                "demonstrates": agent.demonstrates,
+                "customerRef": customer,
+                "customerName": story.name,
+                "signal": "agent_purchase_request",
+            }
+        )
     return results
 
 
@@ -260,6 +379,8 @@ def reset(db: Any, vendor_db: Any, tenant: str, region: str, actor: str) -> dict
     from growth.enterprise.contracts import Scope
     from growth.enterprise.models import (
         Action,
+        AgentMandateRecord,
+        AgentRequestRecord,
         Assignment,
         CustomerFixture,
         IdentityRecord,
@@ -283,6 +404,8 @@ def reset(db: Any, vendor_db: Any, tenant: str, region: str, actor: str) -> dict
             if existing.region != region:
                 raise DomainError("REGION_DENIED", 403)
         for model in (
+            AgentRequestRecord,
+            AgentMandateRecord,
             Action,
             Outbox,
             Receipt,

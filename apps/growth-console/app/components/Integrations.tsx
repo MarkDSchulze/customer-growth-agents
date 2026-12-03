@@ -64,7 +64,7 @@ export function Integrations({data, api, onError}: {data: Workspace; api: Api; o
         <dt>With every provider disabled</dt><dd>The core product runs on synthetic fixtures and adapters</dd>
       </dl>
     </Panel>
-    <Panel title="Connector catalog" subtitle="Typed contracts across eight integration categories. Maturity is never promoted without evidence.">
+    <Panel title="Connector catalog" subtitle="Typed contracts across nine integration categories. Maturity is never promoted without evidence.">
       <div className="filters"><div><label htmlFor="connector-category">Category</label>
         <select id="connector-category" value={category} onChange={e => setCategory(e.target.value)}>
           <option value="">All categories</option>

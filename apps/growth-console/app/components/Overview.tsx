@@ -96,6 +96,7 @@ export function Overview({data, busy, runDemo, open, navigate, openCustomer}: {
             <span><b>{counts.ACCEPTED ?? 0}</b> executed</span>
             <span><b>{counts.SUPPRESSED ?? 0}</b> suppressed</span>
             <span><b>{counts.AWAITING_APPROVAL ?? 0}</b> approval</span>
+            {d.name === 'Commerce' && <span><b>{data.agentRequests.length}</b> agent requests</span>}
           </span>
         </button>;
       })}</div>

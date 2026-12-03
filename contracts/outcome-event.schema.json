@@ -18,6 +18,25 @@
       "default": null,
       "title": "Amount"
     },
+    "channel": {
+      "anyOf": [
+        {
+          "enum": [
+            "web",
+            "store",
+            "agent",
+            "seller",
+            "service"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Channel"
+    },
     "contributionMargin": {
       "anyOf": [
         {

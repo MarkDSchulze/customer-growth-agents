@@ -4,7 +4,7 @@
 
 - **What it is:** a governed decision layer above the CRM, CDP, marketing, commerce and service platforms a business already runs.
 - **What it proves:** AI recommends and rules decide, so every action can be explained, approved, audited and measured.
-- **How it's verified:** 187 automated tests (`make test`) and 4 end-to-end browser tests with accessibility checks on 8 views (Playwright), plus lint, type, contract and security gates.
+- **How it’s verified:** 212 automated tests (`make test`) and 4 end-to-end browser tests with accessibility checks on 8 views (Playwright), plus lint, type, contract and security gates.
 
 I defined the product, architecture and design decisions, and used AI coding agents to implement them behind automated test, security and contract gates.
 
@@ -14,7 +14,7 @@ https://github.com/user-attachments/assets/a140f91c-9cdb-44c2-b4e8-799a4d4d4796
 
 Growth OS is a vendor-neutral intelligence, decisioning and orchestration layer that sits above an enterprise's existing CRM, CDP, marketing, advertising, commerce and service platforms. Four domain agents (**Marketing** including paid media, **Sales, Commerce, Service**) assess each customer signal together; deterministic rules decide what is allowed; durable workflows coordinate execution; people approve what matters. Systems of record stay authoritative.
 
-Version 0.8 adds **approved offers**: the business defines its offers (wording, cost, margin floor, audience, budget, frequency), deterministic rules decide who qualifies, AI may choose one eligible offer or none but never create or change one, costly offers wait for a person, and a randomized holdout measures whether the offer actually drives the sale ([ADR-014](architecture/adr/014-approved-offers.md)). Version 0.7 added **governed AI message personalization**: AI adapts approved journey messages to each customer's context inside the template's marked slots, every line is checked by deterministic policy before it can be approved or sent, and anything that fails falls back to approved copy ([ADR-012](architecture/adr/012-governed-message-personalization.md)). Each business also **chooses its AI models**, one for reasoning and one for writing, from an operator-approved, region-bound catalog, trading intelligence against price without giving any model authority ([ADR-013](architecture/adr/013-tenant-model-selection.md)). Earlier releases added the four-domain model with paid media in Marketing (0.6), a deterministic demo enterprise with fourteen customer stories and one-command reset (0.5), a vendor-neutral connector contract and integrations (0.4), and decision explanations, outcome capture and honest measurement (0.3). The implementation is runnable and tested with synthetic data; account-specific sandbox acceptance, production load, recovery and business approvals remain release gates. See [implementation status](delivery/IMPLEMENTATION_STATUS.md) and [release notes](delivery/RELEASE_NOTES.md).
+Version 0.9 adds **agentic commerce**: customers' own AI agents (consumer assistants and B2B procurement agents) become a governed sales channel. Growth OS verifies each agent's mandate with deterministic rules, shows it only governed facts (price, stock, delivery promise, return policy and approved offers verbatim), issues a sealed quote and completes checkout through the simulation adapter; large orders create a seller task and wait for a person, and the gateway rechecks mandate, quote, price, stock and service state before execution ([ADR-015](architecture/adr/015-agentic-commerce.md)). Version 0.8 added **approved offers**: the business defines its offers (wording, cost, margin floor, audience, budget, frequency), deterministic rules decide who qualifies, AI may choose one eligible offer or none but never create or change one, costly offers wait for a person, and a randomized holdout measures whether the offer actually drives the sale ([ADR-014](architecture/adr/014-approved-offers.md)). Version 0.7 added **governed AI message personalization**: AI adapts approved journey messages to each customer's context inside the template's marked slots, every line is checked by deterministic policy before it can be approved or sent, and anything that fails falls back to approved copy ([ADR-012](architecture/adr/012-governed-message-personalization.md)). Each business also **chooses its AI models**, one for reasoning and one for writing, from an operator-approved, region-bound catalog, trading intelligence against price without giving any model authority ([ADR-013](architecture/adr/013-tenant-model-selection.md)). Earlier releases added the four-domain model with paid media in Marketing (0.6), a deterministic demo enterprise with fourteen customer stories and one-command reset (0.5), a vendor-neutral connector contract and integrations (0.4), and decision explanations, outcome capture and honest measurement (0.3). The implementation is runnable and tested with synthetic data; account-specific sandbox acceptance, production load, recovery and business approvals remain release gates. See [implementation status](delivery/IMPLEMENTATION_STATUS.md) and [release notes](delivery/RELEASE_NOTES.md).
 
 ## The product
 
@@ -26,6 +26,8 @@ Version 0.8 adds **approved offers**: the business defines its offers (wording, 
 | **Governed personalization.** AI-adapted lines are highlighted; the greeting, call to action and footer stay fixed. | **AI models.** Choose the approved model that reasons and the one that writes, for the intelligence and price you want. |
 | ![Message with an approved offer](docs/media/console-offer.png) | ![Approved offers and their guardrails](docs/media/console-offers-policy.png) |
 | **Approved offers.** When an offer fits, its approved wording goes in verbatim; AI never writes offer terms. | **Offer guardrails.** Audience, margin floor, budget, frequency, validity and a measurement holdout, set by the business. |
+| ![Agent channel: verified mandates, governed quotes and checkout](docs/media/console-agent-commerce.png) | |
+| **Agent channel.** Customers' AI agents buy within verified mandates; big B2B orders wait for a person; unverified agents are refused with a reason. | |
 
 ## How a decision works
 
@@ -73,6 +75,7 @@ Docker helpers: `make docker-start` starts a daemon where only the binaries are 
 | Lead submitted | Qualified Sales follow-up task and approved nurture journey |
 | Audience requested | Marketing: approved paid-media audience membership; human approval required by default |
 | Product interest | Eligible Commerce recommendation and qualified Sales task |
+| Agent purchase request | Verified agent mandate → governed quote and agent checkout; seller task and human approval above the threshold; Service task during a critical case |
 | Service risk | Internal Service recovery task; severe cases suppress promotion |
 | Order fulfilled | Approved onboarding journey; a delayed fulfillment instead creates a proactive Service task and holds promotion |
 | Case resolved | Service follow-up and approved retention journey |
@@ -148,7 +151,7 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm test --prefix apps/growth-c
 | `deployment/helm/`, `infrastructure/aws/` | Regional deployment foundation |
 | `tests/`, `delivery/` | Verification, operating procedures and acceptance evidence |
 
-The supplied [PRD](PRD.md), [architecture](ARCHITECTURE.md), [data model](DATA_MODEL.md), [implementation plan](IMPLEMENTATION_PLAN.md) and [repository guidance](AGENTS.md) remain design context. [ADR-008](architecture/adr/008-regional-enterprise-core.md) through [ADR-014](architecture/adr/014-approved-offers.md) describe this implementation and its production boundaries.
+The supplied [PRD](PRD.md), [architecture](ARCHITECTURE.md), [data model](DATA_MODEL.md), [implementation plan](IMPLEMENTATION_PLAN.md) and [repository guidance](AGENTS.md) remain design context. [ADR-008](architecture/adr/008-regional-enterprise-core.md) through [ADR-015](architecture/adr/015-agentic-commerce.md) describe this implementation and its production boundaries.
 
 ## License
 

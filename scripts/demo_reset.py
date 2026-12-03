@@ -91,6 +91,7 @@ token = jwt.encode(
             "audience_activation",
             "commerce_personalization",
             "service_recovery",
+            "agent_commerce",
         ],
         "iat": issued,
         "exp": issued + timedelta(minutes=15),
@@ -114,6 +115,7 @@ except urllib.error.URLError as error:
     ) from None
 stories = sorted({w["story"] for w in body["workflows"]})
 print(
-    f"Seeded {len(body['workflows'])} story workflows ({len(stories)} stories) and "
+    f"Seeded {sum(1 for w in body['workflows'] if w.get('workflowId'))} story workflows "
+    f"({len(stories)} stories, incl. refused agent requests) and "
     f"{body['cohort']} cohort customers; demo epoch {body['epoch']}."
 )

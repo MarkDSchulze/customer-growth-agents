@@ -1,5 +1,36 @@
 # Release notes
 
+## 0.9.0 — 2026-12-03 (additive; API 2.3.0; schema version 4)
+
+### Added
+- **Agentic commerce** (ADR-015). Customers' AI agents are now a governed sales channel.
+  - Agents present a mandate (platform, principal, scope, limit, merchants, expiry, offers allowed). Deterministic rules verify it, and refusals carry reason codes.
+  - Agents get an agent-legible catalog of governed facts, with approved offers verbatim.
+  - New Commerce tools `issue_agent_quote` (a sealed quote with a validity window) and `create_agent_checkout` (a simulated delegated-payment token).
+  - Large orders create a seller task and wait for approval.
+  - During a critical service case a purchase proceeds without offers and Service is alerted, or is held, by tenant setting.
+  - The gateway rechecks mandate, quote, price, stock and service state before execution.
+- New endpoints: `POST /v2/agent/mandates`, `POST /v2/agent/mandates/{id}/revoke`, `GET /v2/agent/catalog`, `POST /v2/agent/requests` and `GET /v2/agent/requests`. New signal `agent_purchase_request` and opt-in purpose `agent_commerce`.
+- UCP-style and ACP-style protocol adapters (illustrative, mock implemented, no conformance claimed) and a new connector category, *Agent commerce protocols*.
+- Measurement reports the agent channel funnel and agent-channel outcomes. Outcomes accept an optional `channel`.
+- Console: Commerce *Agent channel* panel, the *Agent mandate verified* decision step, a governed-quote card and agent requests on the Overview.
+- Demo stories AG1–AG4: Maya's assistant, Daniel's agent with an approved offer, Northline's procurement agent waiting for approval, and a refused unverified agent.
+
+### Changed
+- `TenantConfig.allowedPurposes` defaults exclude `agent_commerce` (opt-in).
+- Product context carries optional `price`, `stockQuantity` and `deliveryDays`.
+- `make demo-reset` also clears agent mandates and requests.
+
+### Verification (2026-12-03, this environment)
+| Command | Result |
+|---|---|
+| `make lint` | Pass |
+| `make test` | 212 passed (3 integration deselected), including 25 in `test_agent_commerce.py` |
+| Playwright (4 tests, incl. the Agent channel panel) | 4 passed |
+
+Not re-run: the Docker stack, `make test-integration` (PostgreSQL migration 004 was not executed against PostgreSQL here) and the load test.
+
+
 ## 0.8.0 — 2026-12-02 (additive; API 2.2.0)
 
 ### Added

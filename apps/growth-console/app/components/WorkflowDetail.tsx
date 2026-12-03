@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import {Check, RefreshCw, Users, X} from 'lucide-react';
 import type {Api} from '../lib/api';
-import type {DeliveryResult, Journey, PersonalizedMessage, TraceEvent, Workflow} from '../lib/types';
+import type {AgentQuote, DeliveryResult, Journey, PersonalizedMessage, TraceEvent, Workflow} from '../lib/types';
 import {label, time} from '../lib/format';
 import {Badge, DomainChip, StateBadge} from './ui';
 
@@ -13,8 +13,10 @@ const CONTEXT_CODES = new Set(['SOURCE_UNAVAILABLE', 'IDENTITY_UNKNOWN', 'IDENTI
 const PURPOSE_OUTCOMES: Record<string, string[]> = {
   cart_recovery: ['order_placed'], commerce_personalization: ['order_placed'],
   lead_qualification: ['lead_converted'], audience_activation: ['audience_converted', 'order_placed'],
-  service_recovery: ['retention_renewed', 'order_placed'],
+  service_recovery: ['retention_renewed', 'order_placed'], agent_commerce: ['order_placed'],
 };
+
+const MANDATE_CODES = /^(AGENT_|MANDATE_)/;
 
 type Step = {name: string; status: 'done' | 'blocked' | 'waiting' | 'idle'; detail: string};
 
@@ -28,8 +30,13 @@ function flow(w: Workflow, outcomes: Journey['outcomes']): Step[] {
   const approved = e.actions.some(a => a.approvedBy);
   const kinds = PURPOSE_OUTCOMES[w.purpose] ?? [];
   const after = outcomes.filter(o => o.occurredAt >= w.createdAt && kinds.includes(o.outcome));
+  const mandateBlock = codes.find(c => MANDATE_CODES.test(c));
+  const agentStep: Step[] = w.signal === 'agent_purchase_request' ? [{name: 'Agent mandate verified',
+    status: mandateBlock ? 'blocked' : 'done',
+    detail: mandateBlock ? label(mandateBlock) : 'Identity, scope, limit and merchant checked'}] : [];
   return [
     {name: 'Signal', status: 'done', detail: `${e.title} from ${e.originDomain}`},
+    ...agentStep,
     {name: 'Customer context', status: contextBlock ? 'blocked' : 'done',
       detail: contextBlock ? label(contextBlock) : 'Identity, purpose and consent resolved'},
     {name: 'Agent assessments', status: w.decision ? 'done' : 'idle', detail: `${e.assessments.length} domains assessed`},
@@ -120,6 +127,7 @@ export function WorkflowDetail({id, api, close, changed, openCustomer, onError, 
         {a.evidence && <p className="hint">Receipt: <code>{a.evidence}</code></p>}
         {a.approvedBy && <p className="hint">Approved by {a.approvedBy}</p>}
         {a.message && <MessagePreview m={a.message}/>}
+        {a.quote && <QuotePreview q={a.quote}/>}
       </li>)}</ul>
       <h3 className="subhead">Domain assessments</h3>
       <div className="assessment-grid">{e.assessments.map(a => <article key={a.domain} className="assessment">
@@ -186,4 +194,15 @@ function MessagePreview({m}: {m: PersonalizedMessage}) {
 
 function Copy({text, ai}: {text: string; ai: boolean}) {
   return ai ? <mark>{text}</mark> : <>{text}</>;
+}
+
+function QuotePreview({q}: {q: AgentQuote}) {
+  const fmt = (v: string) => `${q.currency} ${Number(v).toLocaleString('en-US', {minimumFractionDigits: 2})}`;
+  return <figure className="message-preview" aria-label="Governed quote">
+    <figcaption className="hint">Governed quote <code>{q.quoteId}</code> · valid until {q.validUntil.slice(11, 16)} UTC · structured facts only</figcaption>
+    {q.lines.map(l => <p key={l.productRef}>{l.quantity} × {l.name} at {fmt(l.unitPrice)} = <b>{fmt(l.lineTotal)}</b></p>)}
+    {q.offerId && <p className="message-offer"><span className="offer-tag">Approved offer · {q.offerId}</span> {q.offerText} (−{fmt(q.discount)})</p>}
+    <p><b>Total {fmt(q.total)}</b>{q.deliveryPromise && <> · delivery by {q.deliveryPromise.slice(0, 10)}</>}</p>
+    <p className="hint">{q.returnPolicy}</p>
+  </figure>;
 }

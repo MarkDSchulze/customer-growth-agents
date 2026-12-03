@@ -11,9 +11,13 @@ from growth.adapters import AmbiguousVendorError, PermanentVendorError, Retryabl
 from growth.contracts import Principal
 from growth.db import Tenant, now
 from growth.engine import DomainError
+from growth.enterprise.agent_commerce import AgentRequestView, payment_token
+from growth.enterprise.agent_commerce import recheck as recheck_agent
 from growth.enterprise.contracts import (
     DOMAIN_TOOLS,
     SIGNAL_PURPOSE,
+    AgentMandate,
+    AgentPurchaseRequest,
     CustomerContext,
     Decision,
     ModelSelection,
@@ -29,6 +33,8 @@ from growth.enterprise.explain import explain
 from growth.enterprise.messaging import recheck
 from growth.enterprise.models import (
     Action,
+    AgentMandateRecord,
+    AgentRequestRecord,
     Assignment,
     CustomerFixture,
     IngestWindow,
@@ -378,13 +384,14 @@ class EnterpriseService:
                 cast(ModelGateway, self.models.gateway(config.reasoningModel)),
                 writer=self.models.gateway(config.contentModel),
                 offer_usage=self._offer_usage(session, tenant, customer, config),
+                agent=self._agent_view(session, w),
             )
             experiment = f"{w.purpose}:{w.policy}"
             assigned = session.get(Assignment, (tenant, experiment, customer))
             if not assigned:
                 arm = (
                     "treatment"
-                    if w.purpose == "service_recovery"
+                    if w.purpose in ("service_recovery", "agent_commerce")
                     else (
                         "control"
                         if int(digest([tenant, customer, experiment])[:16], 16) / 2**64
@@ -439,7 +446,9 @@ class EnterpriseService:
                     else "HOLDOUT"
                     if (arm == "control" and candidate.domain != "Service")
                     else "AWAITING_APPROVAL"
-                    if config.needs_approval(candidate.domain, candidate.tool, candidate.message)
+                    if config.needs_approval(
+                        candidate.domain, candidate.tool, candidate.message, candidate.quote
+                    )
                     else "PLANNED"
                 )
                 session.add(
@@ -538,7 +547,44 @@ class EnterpriseService:
                 return dict(message) if message else None
         return None
 
+    @staticmethod
+    def _quote(w: Workflow, a: Action) -> dict[str, Any] | None:
+        """The exact governed quote the plan (and any approval) bound for an agent action."""
+        for c in (w.decision or {}).get("candidates", []):
+            if c.get("tool") == a.tool and c.get("parameters") == a.parameters:
+                quote = c.get("quote")
+                return dict(quote) if quote else None
+        return None
+
+    @staticmethod
+    def _agent_view(session: Session, w: Workflow) -> AgentRequestView | None:
+        if w.signal != "agent_purchase_request":
+            return None
+        record = session.get(AgentRequestRecord, (w.tenant, w.aggregate))
+        if record is None or record.status != "VERIFIED":
+            return None
+        mandate = session.get(AgentMandateRecord, (w.tenant, record.mandate))
+        if mandate is None:
+            return None
+        return AgentRequestView(
+            mandate=AgentMandate.model_validate(mandate.mandate),
+            request=AgentPurchaseRequest.model_validate(record.request),
+        )
+
     def _payload(self, w: Workflow, a: Action) -> dict[str, str]:
+        if a.tool in ("issue_agent_quote", "create_agent_checkout"):
+            quote = self._quote(w, a)
+            if not quote:
+                return dict(a.parameters)
+            payload = {
+                **a.parameters,
+                "quoteId": quote["quoteId"],
+                "total": str(quote["total"]),
+                "currency": quote["currency"],
+            }
+            if a.tool == "create_agent_checkout":
+                payload["paymentToken"] = payment_token(w.tenant, quote["quoteId"])
+            return payload
         message = self._message(w, a) if a.tool == "trigger_approved_journey" else None
         if not message:
             return dict(a.parameters)
@@ -571,7 +617,10 @@ class EnterpriseService:
             denied.append("TOOL_DENIED")
         if w.state in {"CANCELLED", "EXPIRED", "SUPPRESSED"} or aware(w.deadline) <= now():
             denied.append("WORKFLOW_NOT_EXECUTABLE")
-        fresh = build(w.signal, w.purpose, context, config, DeterministicGateway(), assess=False)
+        agent = self._agent_view(session, w)
+        fresh = build(
+            w.signal, w.purpose, context, config, DeterministicGateway(), assess=False, agent=agent
+        )
         match = next(
             (c for c in fresh.candidates if c.tool == a.tool and c.parameters == a.parameters), None
         )
@@ -584,7 +633,11 @@ class EnterpriseService:
             # Content policy and any approved offer are re-checked just before sending.
             denied.extend(recheck(message, context))
             denied.extend(recheck_offer(message, context, config, now()))
-        if config.needs_approval(a.domain, a.tool, message) and (
+        quote = self._quote(w, a)
+        if a.tool in ("issue_agent_quote", "create_agent_checkout"):
+            # Mandate, quote validity, price, stock, offer and service state, just before use.
+            denied.extend(recheck_agent(a.tool, quote, agent, context, config, now()))
+        if config.needs_approval(a.domain, a.tool, message, quote) and (
             a.approved_hash != w.plan_hash
             or not a.approval_expires
             or aware(a.approval_expires) <= now()

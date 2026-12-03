@@ -124,6 +124,7 @@ class Principal(DTO):
             "audience_activation",
             "commerce_personalization",
             "service_recovery",
+            "agent_commerce",
         ]
     ]
 

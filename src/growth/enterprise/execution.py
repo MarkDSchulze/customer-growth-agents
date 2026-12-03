@@ -41,13 +41,34 @@ def _message_valid(payload: dict[str, str]) -> bool:
     )
 
 
+def _agent_valid(payload: dict[str, str], keys: set[str]) -> bool:
+    """Agent commerce payloads (ADR-015): sealed quote reference only, simulated payment token."""
+    return (
+        set(payload) == keys
+        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}", payload["requestId"]) is not None
+        and re.fullmatch(r"q-[0-9a-f]{24}", payload["quoteId"]) is not None
+        and re.fullmatch(r"\d{1,10}(\.\d{1,2})?", payload["total"]) is not None
+        and re.fullmatch(r"[A-Z]{3}", payload["currency"]) is not None
+        and (
+            "paymentToken" not in keys
+            or re.fullmatch(r"simpay_[0-9a-f]{24}", payload["paymentToken"]) is not None
+        )
+    )
+
+
 def validate_parameters(tool: str, payload: dict[str, str]) -> None:
     valid = {
         "trigger_approved_journey": "journeyId" in payload
         and payload.get("journeyId")
         in {"cart-recovery-v1", "lead-nurture-v1", "service-retention-v1", "onboarding-v1"}
         and _message_valid(payload),
-        "create_seller_task": payload == {"taskType": "qualified-follow-up"},
+        "create_seller_task": payload.get("taskType")
+        in ("qualified-follow-up", "agent-order-review")
+        and set(payload) == {"taskType"},
+        "issue_agent_quote": _agent_valid(payload, {"requestId", "quoteId", "total", "currency"}),
+        "create_agent_checkout": _agent_valid(
+            payload, {"requestId", "quoteId", "total", "currency", "paymentToken"}
+        ),
         "activate_approved_audience": payload == {"audienceRef": "approved-growth-audience-v1"},
         "publish_product_recommendation": set(payload) == {"productRef"},
         "create_service_recovery_task": payload == {"taskType": "service-recovery"},

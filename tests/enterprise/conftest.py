@@ -23,6 +23,7 @@ def identity(tenant="tenant-demo", region="us-east-1", purposes=None, role="admi
             "audience_activation",
             "commerce_personalization",
             "service_recovery",
+            "agent_commerce",
         ],
     )
 

@@ -14,6 +14,7 @@ Purpose = Literal[
     "audience_activation",
     "commerce_personalization",
     "service_recovery",
+    "agent_commerce",
 ]
 # Four business domains (ADR 0007): Marketing owns owned channels and paid media audiences.
 Domain = Literal["Marketing", "Sales", "Commerce", "Service"]
@@ -23,6 +24,8 @@ Tool = Literal[
     "activate_approved_audience",
     "publish_product_recommendation",
     "create_service_recovery_task",
+    "issue_agent_quote",
+    "create_agent_checkout",
 ]
 Signal = Literal[
     "cart_abandoned",
@@ -32,6 +35,7 @@ Signal = Literal[
     "service_risk",
     "case_resolved",
     "order_fulfilled",
+    "agent_purchase_request",
 ]
 SIGNAL_PURPOSE: dict[str, Purpose] = {
     "cart_abandoned": "cart_recovery",
@@ -42,11 +46,17 @@ SIGNAL_PURPOSE: dict[str, Purpose] = {
     "case_resolved": "service_recovery",
     # Post-purchase onboarding is commerce personalization for consent and measurement.
     "order_fulfilled": "commerce_personalization",
+    # A customer's own AI agent asks to buy (ADR-015). Must be explicitly allowed per tenant.
+    "agent_purchase_request": "agent_commerce",
 }
+# Purposes a tenant gets by default; agent commerce is opt-in (ADR-015).
+DEFAULT_PURPOSES: list[Purpose] = [
+    p for p in dict.fromkeys(SIGNAL_PURPOSE.values()) if p != "agent_commerce"
+]
 DOMAIN_TOOLS: dict[str, tuple[Tool, ...]] = {
     "Marketing": ("trigger_approved_journey", "activate_approved_audience"),
     "Sales": ("create_seller_task",),
-    "Commerce": ("publish_product_recommendation",),
+    "Commerce": ("publish_product_recommendation", "issue_agent_quote", "create_agent_checkout"),
     "Service": ("create_service_recovery_task",),
 }
 # Primary governed tool per domain (the first entry above).
@@ -97,7 +107,7 @@ class TenantConfig(DTO):
     brand: Ref = "demo-brand"
     enabled: bool = True
     policyVersion: Ref = "enterprise-policy-v1"
-    allowedPurposes: list[Purpose] = Field(default_factory=lambda: list(SIGNAL_PURPOSE.values()))
+    allowedPurposes: list[Purpose] = Field(default_factory=lambda: list(DEFAULT_PURPOSES))
     allowedDomains: list[Domain] = Field(default_factory=lambda: [cast(Domain, d) for d in TOOLS])
     holdoutFraction: float = Field(default=0.2, ge=0, le=1)
     maxPending: int = Field(default=1000, ge=1, le=100000)
@@ -115,6 +125,17 @@ class TenantConfig(DTO):
     # version. Offers costing at least offerApprovalCostRate always wait for a person.
     offers: list[Offer] = Field(default_factory=list, max_length=50)
     offerApprovalCostRate: Decimal = Field(default=Decimal("0.15"), ge=0, le=1)
+    # Agentic commerce (ADR-015): registry of agent platforms and agents this tenant trusts,
+    # checkout approval threshold, behavior during a critical service case, quote validity.
+    agentCommerceEnabled: bool = False
+    agentPlatforms: list["AgentPlatform"] = Field(default_factory=list)
+    agentIds: list[Ref] = Field(default_factory=list, max_length=500)
+    agentCheckoutApprovalAbove: Decimal = Field(default=Decimal("5000"), ge=0)
+    agentCriticalCasePolicy: Literal["allow_without_offers", "hold"] = "allow_without_offers"
+    agentQuoteValidityMinutes: int = Field(default=30, ge=1, le=1440)
+    returnPolicy: str = Field(
+        default="Unused items can be returned within 30 days for a refund.", max_length=200
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -140,10 +161,21 @@ class TenantConfig(DTO):
         return data
 
     def needs_approval(
-        self, domain: str, tool: str, message: "PersonalizedMessage | dict[str, Any] | None" = None
+        self,
+        domain: str,
+        tool: str,
+        message: "PersonalizedMessage | dict[str, Any] | None" = None,
+        quote: "AgentQuote | dict[str, Any] | None" = None,
     ) -> bool:
         if domain in self.requireApproval or tool in self.requireApprovalTools:
             return True
+        if quote is not None and tool == "create_agent_checkout":
+            total = Decimal(str(quote["total"] if isinstance(quote, dict) else quote.total))
+            if total > self.agentCheckoutApprovalAbove:
+                return True
+            message = {
+                "offerId": quote.get("offerId") if isinstance(quote, dict) else quote.offerId
+            }
         offer_id = (
             message.get("offerId")
             if isinstance(message, dict)
@@ -161,6 +193,10 @@ class Product(DTO):
     name: str | None = Field(default=None, max_length=80, pattern=r"^[\w .,'&°/()+-]+$")
     # Contribution margin rate from the catalog; offers fail closed when it is unknown (ADR-014).
     marginRate: Decimal | None = Field(default=None, ge=0, le=1)
+    # Order-system facts for agent quotes (ADR-015): unit price, units on hand, delivery days.
+    price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    stockQuantity: int | None = Field(default=None, ge=0)
+    deliveryDays: int | None = Field(default=None, ge=0, le=90)
     inStock: bool
     entitled: bool = True
     priceCurrent: bool = True
@@ -263,6 +299,70 @@ class PersonalizedMessage(DTO):
     offerArm: Literal["offer", "holdout"] | None = None
 
 
+AgentPlatform = Literal["ucp", "acp", "a2a", "mcp", "direct"]
+
+
+class AgentMandate(DTO):
+    """What a customer's (or account's) AI agent may do on the principal's behalf (ADR-015).
+
+    Validity is decided by deterministic rules only; a model never judges a mandate.
+    """
+
+    mandateId: Ref
+    agentId: Ref
+    agentPlatform: AgentPlatform
+    principal: Ref  # the customerRef the agent acts for
+    scope: Literal["browse", "quote", "purchase"]
+    maxAmount: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    currency: Currency
+    allowedMerchants: list[Ref] = Field(min_length=1, max_length=50)
+    expiresAt: datetime
+    offersAllowed: bool = False
+    verification: Literal["verified", "unverified", "revoked"]
+
+
+class AgentLine(DTO):
+    productRef: Ref
+    quantity: int = Field(ge=1, le=1000)
+
+
+class AgentPurchaseRequest(DTO):
+    requestId: Ref
+    mandateId: Ref
+    intent: Literal["quote", "purchase"] = "purchase"
+    lines: list[AgentLine] = Field(min_length=1, max_length=20)
+    deliverBy: datetime | None = None
+
+
+class QuoteLine(DTO):
+    productRef: Ref
+    name: str = Field(max_length=80)
+    quantity: int
+    unitPrice: Decimal
+    lineTotal: Decimal
+
+
+class AgentQuote(DTO):
+    """Machine-readable governed quote: structured facts only, sealed by hash (ADR-015)."""
+
+    quoteId: Ref
+    requestId: Ref
+    mandateId: Ref
+    lines: list[QuoteLine]
+    subtotal: Decimal
+    offerId: Ref | None = None
+    offerText: str | None = Field(default=None, max_length=160)
+    discount: Decimal = Decimal("0")
+    total: Decimal
+    currency: Currency
+    deliveryPromise: datetime | None = None
+    deliverBy: datetime | None = None
+    returnPolicy: str = Field(max_length=200)
+    issuedAt: datetime
+    validUntil: datetime
+    hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class ModelSelection(DTO):
     reasoningModel: Ref
     contentModel: Ref
@@ -279,6 +379,8 @@ class Candidate(DTO):
     rationale: list[Ref] = Field(default_factory=list, max_length=12)
     # Journey candidates only: the exact message an approval binds and execution sends.
     message: PersonalizedMessage | None = None
+    # Agent commerce candidates only: the governed quote an approval binds (ADR-015).
+    quote: AgentQuote | None = None
 
 
 class Decision(DTO):
@@ -360,6 +462,7 @@ PURPOSE_OUTCOMES: dict[str, set[str]] = {
     "lead_qualification": {"lead_converted"},
     "audience_activation": {"audience_converted", "order_placed"},
     "service_recovery": {"retention_renewed", "order_placed"},
+    "agent_commerce": {"order_placed"},
 }
 
 
@@ -379,6 +482,8 @@ class OutcomeEvent(DTO):
         default=None, ge=-10000000, max_digits=12, decimal_places=2
     )
     currency: Currency | None = None
+    # Channel the outcome came through, for example "agent" for an AI agent purchase (ADR-015).
+    channel: Literal["web", "store", "agent", "seller", "service"] | None = None
 
     @model_validator(mode="after")
     def consistent(self) -> "OutcomeEvent":
@@ -389,3 +494,7 @@ class OutcomeEvent(DTO):
         ):
             raise ValueError("currency required exactly when a value is supplied")
         return self
+
+
+# Forward references (AgentPlatform is declared after TenantConfig).
+TenantConfig.model_rebuild()
