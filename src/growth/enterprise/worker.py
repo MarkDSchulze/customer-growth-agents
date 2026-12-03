@@ -93,6 +93,27 @@ class EnterpriseWorkflow:
             await workflow.sleep(timedelta(seconds=10 if state == "APPROVAL_PENDING" else 2))
 
 
+def trusted_agent_event(core: EnterpriseService, event: SignalEvent, region: str) -> bool:
+    """Agent gateway events (ADR-015) are emitted by the API after an authenticated caller
+    submitted a request and its mandate was verified. Accept one only when that exact verified
+    request exists for the tenant and points at this aggregate; anything else needs a binding."""
+    from growth.enterprise.agent_channel import AGENT_SOURCE
+    from growth.enterprise.models import AgentRequestRecord
+
+    if event.source != AGENT_SOURCE or event.signal != "agent_purchase_request":
+        return False
+    if event.region != region or event.region != core.region:
+        return False
+    with unit(core.db, event.tenantId) as session:
+        record = session.get(AgentRequestRecord, (event.tenantId, event.aggregateId))
+        return bool(
+            record
+            and record.status == "VERIFIED"
+            and record.customer == event.customerRef
+            and record.workflow is not None
+        )
+
+
 def bindings(config: Settings) -> dict[str, dict[str, str]]:
     raw = json.loads(config.source_bindings)
     if not isinstance(raw, dict):
@@ -187,7 +208,7 @@ async def event_loop(core: EnterpriseService, config: Settings, client: Client) 
                     raise ValueError("SOURCE_MESSAGE_TOO_LARGE")
                 event = SignalEvent.model_validate_json(raw)
                 binding = source_bindings.get(event.source)
-                if (
+                if not trusted_agent_event(core, event, config.region) and (
                     not binding
                     or binding["tenantId"] != event.tenantId
                     or (binding["region"] != event.region or event.region != config.region)

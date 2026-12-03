@@ -396,3 +396,39 @@ def test_measurement_reports_the_agent_funnel(shop):
     assert funnel["requests"] == 2 and funnel["verified"] == 1
     assert funnel["refusedByReason"] == {"AGENT_UNVERIFIED": 1}
     assert funnel["checkoutsCompleted"] == 1 and funnel["evidenceLevel"] == "not_randomized"
+
+
+def test_durable_worker_trusts_only_verified_agent_gateway_events(shop):
+    from uuid import uuid4
+
+    from growth.enterprise.contracts import SignalEvent
+    from growth.enterprise.worker import trusted_agent_event
+
+    result, _ = submit(shop, run=False)
+
+    def event(**values):
+        return SignalEvent.model_validate(
+            {
+                "eventId": uuid4(),
+                "tenantId": "tenant-demo",
+                "region": "us-east-1",
+                "aggregateId": "req-1",
+                "customerRef": "cust-enterprise",
+                "signal": "agent_purchase_request",
+                "occurredAt": now(),
+                "correlationId": uuid4(),
+                "source": "agent-gateway",
+                **values,
+            }
+        )
+
+    assert result["workflowId"] and trusted_agent_event(shop, event(), "us-east-1")
+    assert not trusted_agent_event(shop, event(aggregateId="forged"), "us-east-1")
+    assert not trusted_agent_event(shop, event(customerRef="someone-else"), "us-east-1")
+    assert not trusted_agent_event(shop, event(source="console-enterprise-demo"), "us-east-1")
+    refused, _ = submit(
+        shop,
+        mandate(mandateId="m-9", verification="unverified"),
+        request(mandateId="m-9", requestId="r-9"),
+    )
+    assert not trusted_agent_event(shop, event(aggregateId="r-9"), "us-east-1")

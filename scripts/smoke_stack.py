@@ -74,14 +74,11 @@ with httpx.Client(
     else:
         raise SystemExit("Domain workflows did not reach governed completion")
     accepted = [a for w in workflows for a in w["actions"] if a["state"] == "ACCEPTED"]
-    if {a["domain"] for a in accepted} != {
-        "Marketing",
-        "Advertising",
-        "Sales",
-        "Commerce",
-        "Service",
-    }:
+    if {a["domain"] for a in accepted} != {"Marketing", "Sales", "Commerce", "Service"}:
         raise SystemExit("Missing accepted domain actions")
+    # Agent channel (ADR-015): verified agents check out (incl. the approved large order).
+    if sum(a["tool"] == "create_agent_checkout" for a in accepted) < 3:
+        raise SystemExit("Agent checkouts did not complete in the durable stack")
     if len({a["externalRef"] for a in accepted}) != len(accepted):
         raise SystemExit("External receipt collision")
     if not any(a["reasonCode"] == "CONSENT_DENIED" for w in workflows for a in w["actions"]):
@@ -91,7 +88,13 @@ with httpx.Client(
     people = client.get("/v2/simulation/directory").json()["customers"]
     refs = {c["story"]: c["customerRef"] for c in people}
     story = client.get(f"/v2/customers/{refs['E']}/journey").json()
-    if [w["state"] for w in story["workflows"]] != ["COMPLETED", "SUPPRESSED", "COMPLETED"]:
+    # Service risk, suppressed cart, retention after recovery, then his agent's purchase (ADR-015).
+    if [w["state"] for w in story["workflows"]] != [
+        "COMPLETED",
+        "SUPPRESSED",
+        "COMPLETED",
+        "COMPLETED",
+    ]:
         raise SystemExit("Service recovery to retention story did not hold")
     recovery = client.get(f"/v2/customers/{refs['A']}/journey").json()["workflows"][-1]
     if recovery["state"] != "COMPLETED":
@@ -102,6 +105,6 @@ with httpx.Client(
     export.raise_for_status()
     verify([json.loads(line) for line in export.text.splitlines()])
     print(
-        f"Full stack passed: {len(workflows)} workflows across all five domains; "
+        f"Full stack passed: {len(workflows)} workflows across all four domains; "
         "approvals, consent and audit chain verified."
     )

@@ -27,8 +27,16 @@
 | `make lint` | Pass |
 | `make test` | 212 passed (3 integration deselected), including 25 in `test_agent_commerce.py` |
 | Playwright (4 tests, incl. the Agent channel panel) | 4 passed |
+| Docker stack (PostgreSQL, Kafka, Temporal, workers, sandbox) | Schema version 4 applied on PostgreSQL with row-level security on both agent tables |
+| `make demo-reset` + `scripts/smoke_stack.py` | Pass: 259 workflows, four domains, approvals (incl. Northline's agent order), consent, audit chain, agent checkouts |
+| `make test-integration` | 3 passed |
+| `scripts/load_test.py --requests 100 --concurrency 8` | 100 completed; end-to-end p50 1.42 s, p95 2.04 s (synthetic, not an SLO) |
 
-Not re-run: the Docker stack, `make test-integration` (PostgreSQL migration 004 was not executed against PostgreSQL here) and the load test.
+### Fixed
+- Durable (Temporal) mode: agent requests now start durable workflows. The event worker accepts `agent-gateway` events only for a verified agent request created through the authenticated API (`trusted_agent_event`); before this, an approved large agent order never executed in durable mode.
+- `scripts/smoke_stack.py` checks the four domains (it still expected Advertising), Daniel's agent purchase, and completed agent checkouts.
+
+Images were rebuilt by layering the updated source onto the existing application image, because Docker Hub rate-limited the base-image pull (HTTP 429) in this environment.
 
 
 ## 0.8.0 — 2026-12-02 (additive; API 2.2.0)
