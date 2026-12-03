@@ -39,6 +39,22 @@ Version 0.9 adds **agentic commerce**: customers' own AI agents (consumer assist
 6. Immediately before execution the policy gateway rechecks everything, including the stored message against current context; only typed tools with fixed payloads and stable idempotency keys reach an adapter.
 7. Receipts, audit records and later outcomes are recorded; measurement labels evidence strength.
 
+## How Growth OS relates to agentic AI platforms
+
+Enterprise agentic AI platforms (for example Salesforce Agentforce, Google, AWS, Microsoft, IBM, ServiceNow and SAP) provide the models, agent runtimes, tools and connectors that build and run agents. Growth OS is not another agent platform. It is a decision and governance pattern for the customer-facing front office that sits above those platforms and the systems of record:
+
+- **Across domains.** It coordinates Marketing, Sales, Commerce and Service decisions for the same customer, so one team's agent doesn't act against another's (for example, no promotion while a critical service case is open).
+- **Rules decide, AI recommends.** Deterministic policy authorizes every action and rechecks it before execution; models reason and write only inside approved boundaries.
+- **Agents as customers.** It verifies the mandates of outside shopping and procurement agents and gives them governed facts, quotes and checkout.
+- **Measured.** Randomized holdouts separate incremental impact from attribution.
+
+In practice, agents built on any of these platforms can act as domain executors or advisors behind the Growth OS policy gateway, and the gateway's typed tools can be exposed to them (for example through MCP; this repository does not yet ship an MCP server). The connector contract keeps the core vendor-neutral.
+
+```
+Customer and their agents  →  Growth OS (rules · AI reasoning · orchestration · approvals · audit)
+                                 →  agent platforms and systems of record (CRM, CDP, marketing, commerce, service, ERP)
+```
+
 ## Run
 
 Requires Python 3.12+, [uv](https://docs.astral.sh/uv/) and Node.js 24.
