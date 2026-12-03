@@ -10,7 +10,7 @@ I defined the product, architecture and design decisions, and used AI coding age
 
 *Personal project. Not affiliated with or endorsed by Accenture or any vendor named here. Product names are trademarks of their respective owners.*
 
-https://github.com/user-attachments/assets/a140f91c-9cdb-44c2-b4e8-799a4d4d4796
+https://github.com/user-attachments/assets/3cbaf4d5-61b5-4e13-abc9-738c39c4c701
 
 Growth OS is a vendor-neutral intelligence, decisioning and orchestration layer that sits above an enterprise's existing CRM, CDP, marketing, advertising, commerce and service platforms. Four domain agents (**Marketing** including paid media, **Sales, Commerce, Service**) assess each customer signal together; deterministic rules decide what is allowed; durable workflows coordinate execution; people approve what matters. Systems of record stay authoritative.
 
