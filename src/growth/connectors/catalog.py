@@ -528,7 +528,7 @@ CATALOG: list[ConnectorDescriptor] = [
         description="MCP server (ADR-016) exposing five tools over /v2/agent/*: present_mandate, "
         "get_catalog, request_purchase, get_request_status, revoke_mandate. stdio and Streamable "
         "HTTP. Run on synthetic data with the official MCP Python SDK client and MCP Inspector; "
-        "not validated with any third-party agent platform.",
+        "not yet run with an AI agent host or any third-party agent platform.",
         auth="oauth2_client_credentials",
         objects=["agent mandate", "purchase request", "governed quote"],
         read_operations=[
@@ -542,7 +542,7 @@ CATALOG: list[ConnectorDescriptor] = [
         idempotency="requestId is the idempotency key; a same-body retry never buys twice.",
         audit_events=["agent.mandate", "agent.request", "action.result"],
         sandbox="Calls only the Growth OS API; no external endpoint or payment provider.",
-        maturity="mock_implemented",
+        maturity="interface_defined",
         evidence=["tests/enterprise/test_mcp_server.py"],
         prohibited=[
             "Approving actions",

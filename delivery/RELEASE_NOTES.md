@@ -13,7 +13,7 @@
 - `make mcp`, `make mcp-http` and `make token-producer`.
 
 ### Changed
-- The connector catalog lists *Growth OS MCP server* (mock implemented, synthetic data) separately from *A2A agent access* (still interface defined).
+- The connector catalog lists *Growth OS MCP server* (interface defined: tested on synthetic data, not yet run with an AI agent host) separately from *A2A agent access* (still interface defined).
 - `growth.auth.verify_token` is shared by the API and the MCP server.
 - New dependency: `mcp==2.3.0`.
 

@@ -48,7 +48,7 @@ Enterprise agentic AI platforms (for example Salesforce Agentforce, Google, AWS,
 - **Agents as customers.** It verifies the mandates of outside shopping and procurement agents and gives them governed facts, quotes and checkout.
 - **Measured.** Randomized holdouts separate incremental impact from attribution.
 
-In practice, agents built on any of these platforms can act as domain executors or advisors behind the Growth OS policy gateway, and the gateway's typed tools can be exposed to them (for example through MCP: [`growth.mcp`](architecture/adr/016-mcp-server.md) exposes the agent-commerce tools to customer-side agents). The connector contract keeps the core vendor-neutral.
+In practice, agents built on any of these platforms can act as domain executors or advisors behind the Growth OS policy gateway, and the gateway's typed tools can be exposed to them (for example through MCP: the interface for customer-side agents is defined in [`growth.mcp`](architecture/adr/016-mcp-server.md) and tested on synthetic data, but not yet run with an AI agent host). The connector contract keeps the core vendor-neutral.
 
 ```
 Customer and their agents  →  Growth OS (rules · AI reasoning · orchestration · approvals · audit)
