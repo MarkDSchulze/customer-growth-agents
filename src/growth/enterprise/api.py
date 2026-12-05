@@ -187,6 +187,18 @@ def routes(
             service.execute(identity.tenant, result["workflowId"])
         return result
 
+    @router.get("/agent/requests/{request_id}")
+    def agent_request_status(
+        identity: Identity,
+        request_id: str = Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"),
+        mandate: str = Query(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"),
+    ) -> dict[str, Any]:
+        """One request as its agent may see it: verdict, governed quote, checkout (ADR-016)."""
+        require(identity, "producer", "admin")
+        from growth.enterprise import agent_channel
+
+        return agent_channel.request_status(service, identity, request_id, mandate)
+
     @router.get("/agent/requests")
     def agent_requests(identity: Identity) -> dict[str, Any]:
         require(identity, "viewer", "operator", "admin", "platform_admin")

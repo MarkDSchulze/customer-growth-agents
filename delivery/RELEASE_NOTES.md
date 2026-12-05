@@ -1,5 +1,33 @@
 # Release notes
 
+## 0.10.0 — 2026-12-05 (additive; API 2.4.0; schema version 4)
+
+### Added
+- **MCP server for customer-side agents** (ADR-016): `python -m growth.mcp`, over stdio or Streamable HTTP.
+  - Five tools over the agent channel API: `present_mandate`, `get_catalog`, `request_purchase`, `get_request_status` and `revoke_mandate`.
+  - Each tool is one API call made with the caller's own token. Policy, idempotency, audit and the approval limit therefore apply unchanged.
+  - No approve, pricing, offer, spend or messaging tools.
+  - Over HTTP the server is an OAuth resource server. It accepts only agent platform tokens (role `producer` or `admin`, purpose `agent_commerce`) and publishes protected-resource metadata.
+  - Per-caller rate limit. Errors return reason codes only.
+- New endpoint `GET /v2/agent/requests/{request_id}?mandate=` returns one request as its agent may see it. Internal seller and service tasks are never shown.
+- `make mcp`, `make mcp-http` and `make token-producer`.
+
+### Changed
+- The connector catalog lists *Growth OS MCP server* (mock implemented, synthetic data) separately from *A2A agent access* (still interface defined).
+- `growth.auth.verify_token` is shared by the API and the MCP server.
+- New dependency: `mcp==2.3.0`.
+
+### Verification (2026-12-05, this environment)
+| Command | Result |
+|---|---|
+| `make lint` (Python: ruff, format, mypy, contracts) | Pass |
+| `make test` | 229 passed (3 integration deselected), including 16 in `test_mcp_server.py` |
+| `scan_secrets.py`, `bandit` | No secrets; no new findings |
+| Live: API + `python -m growth.mcp` over stdio and Streamable HTTP, official MCP Python SDK client | Mandate, catalog, purchase, idempotent retry, status, revoke and refusal all as expected |
+| Live: MCP Inspector 2.16.0 CLI over HTTP | `tools/list` and `tools/call` work; no token or a viewer token gets 401 |
+
+No conformance with any agent platform is claimed. The server has not been run with a third-party agent platform or behind a production authorization server.
+
 ## 0.9.0 — 2026-12-03 (additive; API 2.3.0; schema version 4)
 
 ### Added

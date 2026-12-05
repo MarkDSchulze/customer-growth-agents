@@ -522,10 +522,39 @@ CATALOG: list[ConnectorDescriptor] = [
         prohibited=["Real payment tokens or card data", "Charging beyond the sealed quote"],
     ),
     _d(
-        provider="A2A and MCP agent access",
-        key="agent_protocol_a2a_mcp",
+        provider="Growth OS MCP server (customer-side agents)",
+        key="agent_protocol_mcp",
         category="agent_commerce",
-        description="Agents on A2A or MCP can present mandates directly in the neutral contract "
+        description="MCP server (ADR-016) exposing five tools over /v2/agent/*: present_mandate, "
+        "get_catalog, request_purchase, get_request_status, revoke_mandate. stdio and Streamable "
+        "HTTP. Run on synthetic data with the official MCP Python SDK client and MCP Inspector; "
+        "not validated with any third-party agent platform.",
+        auth="oauth2_client_credentials",
+        objects=["agent mandate", "purchase request", "governed quote"],
+        read_operations=[
+            "get_catalog -> GET /v2/agent/catalog (governed facts)",
+            "get_request_status -> GET /v2/agent/requests/{id}",
+        ],
+        purposes=["agent_commerce"],
+        rate_limits=RateLimit(description="Per caller, 60 tool calls a minute (configurable)"),
+        freshness="Per request",
+        pagination="Not applicable",
+        idempotency="requestId is the idempotency key; a same-body retry never buys twice.",
+        audit_events=["agent.mandate", "agent.request", "action.result"],
+        sandbox="Calls only the Growth OS API; no external endpoint or payment provider.",
+        maturity="mock_implemented",
+        evidence=["tests/enterprise/test_mcp_server.py"],
+        prohibited=[
+            "Approving actions",
+            "Price, offer, budget or spend changes",
+            "Free-form messages",
+        ],
+    ),
+    _d(
+        provider="A2A agent access",
+        key="agent_protocol_a2a",
+        category="agent_commerce",
+        description="Agents on A2A can present mandates directly in the neutral contract "
         "(POST /v2/agent/mandates, /v2/agent/requests). No protocol-specific adapter yet.",
         auth="oauth2_client_credentials",
         objects=["agent mandate", "purchase request"],

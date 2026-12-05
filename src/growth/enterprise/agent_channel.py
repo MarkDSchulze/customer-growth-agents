@@ -349,3 +349,50 @@ def requests(
             }
         )
     return out
+
+
+def request_status(
+    core: EnterpriseService, identity: Principal, request_id: str, mandate_id: str
+) -> dict[str, Any]:
+    """One request as its agent may see it (ADR-016): verdict, governed quote and checkout.
+
+    The caller must name the request's mandate; a mismatch reads as not found, so request IDs
+    cannot be probed across mandates. Seller and service tasks are internal and never shown.
+    """
+    _require_purpose(identity)
+    with unit(core.db, identity.tenant) as session:
+        row = session.get(AgentRequestRecord, (identity.tenant, request_id))
+        if row is None or row.mandate != mandate_id:
+            raise DomainError("AGENT_REQUEST_NOT_FOUND", 404)
+        status, reasons, workflow = row.status, list(row.reasons), row.workflow
+        intent = row.request.get("intent")
+    view = core.get(identity, workflow) if workflow else None
+    actions = {a["tool"]: a for a in (view or {}).get("actions", [])}
+    quote = next(
+        (
+            c.get("quote")
+            for c in ((view or {}).get("decision") or {}).get("candidates", [])
+            if c.get("quote")
+        ),
+        None,
+    )
+    checkout = actions.get("create_agent_checkout")
+    return {
+        "requestId": request_id,
+        "mandateId": mandate_id,
+        "intent": intent,
+        "status": status,
+        "reasons": reasons,
+        "workflowState": (view or {}).get("state"),
+        "quote": quote,
+        "checkout": (
+            {
+                "state": checkout["state"],
+                "reasonCode": checkout["reasonCode"],
+                "receiptRef": checkout["externalRef"],
+            }
+            if checkout
+            else None
+        ),
+        "awaitingHumanApproval": bool(checkout and checkout["state"] == "AWAITING_APPROVAL"),
+    }

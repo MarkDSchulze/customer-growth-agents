@@ -12,18 +12,15 @@ from growth.contracts import Principal
 bearer = HTTPBearer(auto_error=False)
 
 
-def principal(
-    request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
-) -> Principal:
-    if credentials is None:
-        raise HTTPException(401, "AUTHENTICATION_REQUIRED", headers={"WWW-Authenticate": "Bearer"})
-    config: Settings = request.app.state.config
+def verify_token(token: str, config: Settings, jwks: PyJWKClient | None) -> Principal:
+    """Verify a bearer token exactly as the API does; shared with the MCP server (ADR-016)."""
     try:
         if config.oidc_issuer:
-            jwks: PyJWKClient = request.app.state.jwks
-            key = jwks.get_signing_key_from_jwt(credentials.credentials).key
+            if jwks is None:
+                raise HTTPException(503, "AUTH_NOT_CONFIGURED")
+            key = jwks.get_signing_key_from_jwt(token).key
             claims = jwt.decode(
-                credentials.credentials,
+                token,
                 key,
                 algorithms=["RS256"],
                 issuer=config.oidc_issuer,
@@ -34,14 +31,14 @@ def principal(
             if len(config.auth_secret) < 32:
                 raise HTTPException(503, "AUTH_NOT_CONFIGURED")
             claims = jwt.decode(
-                credentials.credentials,
+                token,
                 config.auth_secret,
                 algorithms=["HS256"],
                 audience="growth-api",
                 issuer="growth-local",
                 options={"require": ["exp", "iat", "sub", "iss", "aud"]},
             )
-        result = Principal(
+        return Principal(
             subject=claims["sub"],
             identityType=claims.get("identityType", "workload"),
             tenant=claims["tenant"],
@@ -51,6 +48,16 @@ def principal(
         )
     except (jwt.PyJWTError, ValidationError, KeyError, ValueError):
         raise HTTPException(401, "INVALID_TOKEN") from None
+
+
+def principal(
+    request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
+) -> Principal:
+    if credentials is None:
+        raise HTTPException(401, "AUTHENTICATION_REQUIRED", headers={"WWW-Authenticate": "Bearer"})
+    config: Settings = request.app.state.config
+    jwks = getattr(request.app.state, "jwks", None)
+    result = verify_token(credentials.credentials, config, jwks)
     if result.region != config.region:
         raise HTTPException(403, "REGION_DENIED")
     if request.url.path.startswith("/v1/") and (

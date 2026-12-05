@@ -48,7 +48,7 @@ Enterprise agentic AI platforms (for example Salesforce Agentforce, Google, AWS,
 - **Agents as customers.** It verifies the mandates of outside shopping and procurement agents and gives them governed facts, quotes and checkout.
 - **Measured.** Randomized holdouts separate incremental impact from attribution.
 
-In practice, agents built on any of these platforms can act as domain executors or advisors behind the Growth OS policy gateway, and the gateway's typed tools can be exposed to them (for example through MCP; this repository does not yet ship an MCP server). The connector contract keeps the core vendor-neutral.
+In practice, agents built on any of these platforms can act as domain executors or advisors behind the Growth OS policy gateway, and the gateway's typed tools can be exposed to them (for example through MCP: [`growth.mcp`](architecture/adr/016-mcp-server.md) exposes the agent-commerce tools to customer-side agents). The connector contract keeps the core vendor-neutral.
 
 ```
 Customer and their agents  →  Growth OS (rules · AI reasoning · orchestration · approvals · audit)
@@ -78,6 +78,14 @@ make dev          # PostgreSQL, Kafka, Temporal, API, workers, sandbox and conso
 make demo-reset   # reset the synthetic demo tenant and seed the scenarios
 make token
 ```
+
+**Connect a customer-side AI agent over MCP** ([ADR-016](architecture/adr/016-mcp-server.md)), with the quickstart API running:
+
+```bash
+GROWTH_API_TOKEN=$(make -s token-producer) make mcp   # stdio: point your MCP client at this command
+```
+
+Five tools (`present_mandate`, `get_catalog`, `request_purchase`, `get_request_status`, `revoke_mandate`) call the agent channel API with the caller's token, so every rule, limit and approval still applies. `make mcp-http` serves Streamable HTTP on port 8100 for clients that bring their own tokens.
 
 Temporal UI: http://localhost:8233. `make down` preserves volumes. Demos enable simulated execution for the synthetic tenant only and never contact a vendor. Tokens stay in browser memory.
 

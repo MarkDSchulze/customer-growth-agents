@@ -41,7 +41,8 @@ Definitions: **Interface defined** (descriptor and protocol only) → **Mock imp
 | Analytics and measurement | Growth OS outcome ingestion | Mock implemented | `POST /v2/outcomes`, `GET /v2/measurement` (synthetic producers) |
 | Agent commerce protocols (ADR-015) | UCP-style agent requests | Mock implemented | Inbound mapping to `AgentMandate` / `agent_purchase_request`; illustrative, not validated against a published protocol version; no external calls |
 | | ACP-style agent checkout | Mock implemented | Inbound mapping; simulated delegated-payment token; illustrative, not validated against a published protocol version; no external calls |
-| | A2A and MCP agent access | Interface defined | Agents present mandates in the neutral contract (`/v2/agent/*`) |
+| | Growth OS MCP server (ADR-016) | Mock implemented | Five customer-side agent tools over `/v2/agent/*` (stdio and Streamable HTTP); run on synthetic data with the official MCP Python SDK client and MCP Inspector; not validated with a third-party agent platform |
+| | A2A agent access | Interface defined | Agents present mandates in the neutral contract (`/v2/agent/*`) |
 
 To promote a connector, run it against a real sandbox, retain the evidence (request/response logs with secrets redacted, test report, account and API version), add the evidence references to its descriptor, and update this table in the same change.
 

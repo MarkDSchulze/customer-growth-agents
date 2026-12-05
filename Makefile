@@ -4,7 +4,7 @@ npm_config_cache ?= $(CURDIR)/work/npm-cache
 export npm_config_cache
 XDG_CACHE_HOME ?= $(CURDIR)/work/cache
 export XDG_CACHE_HOME
-.PHONY: setup dev local token demo lint test test-e2e test-integration security down contracts
+.PHONY: setup dev local token token-producer mcp mcp-http demo lint test test-e2e test-integration security down contracts
 setup:
 	uv sync --frozen --all-extras
 	uv run python scripts/bootstrap.py
@@ -19,6 +19,17 @@ local:
 
 token:
 	uv run python scripts/mint_token.py
+
+token-producer:
+	uv run python scripts/mint_token.py --role producer
+
+# MCP server for customer-side agents (ADR-016). stdio needs GROWTH_API_TOKEN;
+# HTTP needs GROWTH_MCP_ISSUER_URL (or GROWTH_OIDC_ISSUER).
+mcp:
+	uv run python -m growth.mcp
+
+mcp-http:
+	uv run python -m growth.mcp --transport streamable-http --port 8100
 
 demo:
 	uv run python scripts/demo.py
