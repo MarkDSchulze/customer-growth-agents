@@ -156,7 +156,8 @@ def revoke_mandate(core: EnterpriseService, identity: Principal, mandate_id: str
     with unit(core.db, identity.tenant, customer) as session:
         config = core.config(session, identity.tenant, identity.region)
         row = session.get(AgentMandateRecord, (identity.tenant, mandate_id))
-        assert row is not None
+        if row is None:  # removed between the two units of work
+            raise DomainError("MANDATE_NOT_FOUND", 404)
         row.mandate, row.updated = {**row.mandate, "verification": "revoked"}, now()
         journal(
             session,
@@ -301,7 +302,8 @@ def submit_request(
     result = core.ingest(identity, event)
     with unit(core.db, identity.tenant, mandate.principal) as session:
         row = session.get(AgentRequestRecord, (identity.tenant, request.requestId))
-        assert row is not None
+        if row is None:  # removed between the two units of work
+            raise DomainError("AGENT_REQUEST_NOT_FOUND", 404)
         row.workflow = result["workflowId"]
     return {
         "requestId": request.requestId,
