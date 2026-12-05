@@ -150,9 +150,9 @@ def routes(
     @router.post("/agent/mandates")
     def agent_mandate(body: AgentMandate, identity: Identity) -> dict[str, Any]:
         """An agent platform presents a customer's mandate; validity is decided by rules only."""
-        require(identity, "producer", "admin")
         from growth.enterprise import agent_channel
 
+        require(identity, *agent_channel.ROLES["present_mandate"])
         return agent_channel.register_mandate(service, identity, body)
 
     @router.post("/agent/mandates/{mandate_id}/revoke")
@@ -160,9 +160,9 @@ def routes(
         identity: Identity,
         mandate_id: str = Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"),
     ) -> dict[str, str]:
-        require(identity, "producer", "admin")
         from growth.enterprise import agent_channel
 
+        require(identity, *agent_channel.ROLES["revoke_mandate"])
         return agent_channel.revoke_mandate(service, identity, mandate_id)
 
     @router.get("/agent/catalog")
@@ -171,27 +171,35 @@ def routes(
         mandate: str = Query(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"),
     ) -> dict[str, Any]:
         """Agent-legible catalog: governed facts and approved offers verbatim, nothing else."""
-        require(identity, "producer", "operator", "admin")
         from growth.enterprise import agent_channel
 
+        require(identity, *agent_channel.ROLES["catalog"])
         return agent_channel.catalog(service, identity, mandate)
 
     @router.post("/agent/requests", status_code=202)
     def agent_request(body: AgentPurchaseRequest, identity: Identity) -> dict[str, Any]:
-        require(identity, "producer", "admin")
         from growth.enterprise import agent_channel
 
-        result = agent_channel.submit_request(service, identity, body)
-        if execution == "inline" and result.get("workflowId") and not result.get("duplicate"):
-            service.plan(identity.tenant, result["workflowId"])
-            service.execute(identity.tenant, result["workflowId"])
-        return result
+        require(identity, *agent_channel.ROLES["submit_request"])
+        return agent_channel.submit_and_dispatch(service, identity, body, execution == "inline")
+
+    @router.get("/agent/requests/{request_id}")
+    def agent_request_status(
+        identity: Identity,
+        request_id: str = Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"),
+        mandate: str = Query(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"),
+    ) -> dict[str, Any]:
+        """One request's status for the agent holding its mandate (ADR-016)."""
+        from growth.enterprise import agent_channel
+
+        require(identity, *agent_channel.ROLES["request_status"])
+        return agent_channel.request_status(service, identity, mandate, request_id)
 
     @router.get("/agent/requests")
     def agent_requests(identity: Identity) -> dict[str, Any]:
-        require(identity, "viewer", "operator", "admin", "platform_admin")
         from growth.enterprise import agent_channel
 
+        require(identity, *agent_channel.ROLES["requests"])
         return {"items": agent_channel.requests(service, identity)}
 
     @router.get("/models")

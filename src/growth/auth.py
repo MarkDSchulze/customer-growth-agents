@@ -12,36 +12,49 @@ from growth.contracts import Principal
 bearer = HTTPBearer(auto_error=False)
 
 
-def principal(
-    request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
+class InvalidToken(Exception):
+    """A bearer token was refused; `code` is safe to return to the caller."""
+
+    def __init__(self, code: str = "INVALID_TOKEN", status: int = 401) -> None:
+        super().__init__(code)
+        self.code, self.status = code, status
+
+
+def decode_principal(
+    token: str,
+    config: Settings,
+    jwks: PyJWKClient | None = None,
+    audience: str | None = None,
 ) -> Principal:
-    if credentials is None:
-        raise HTTPException(401, "AUTHENTICATION_REQUIRED", headers={"WWW-Authenticate": "Bearer"})
-    config: Settings = request.app.state.config
+    """Verify a bearer token and return its principal. Shared by the REST API and MCP server.
+
+    `audience` overrides the expected audience (the MCP server can require its own).
+    """
     try:
         if config.oidc_issuer:
-            jwks: PyJWKClient = request.app.state.jwks
-            key = jwks.get_signing_key_from_jwt(credentials.credentials).key
+            if jwks is None:
+                raise InvalidToken("AUTH_NOT_CONFIGURED", 503)
+            key = jwks.get_signing_key_from_jwt(token).key
             claims = jwt.decode(
-                credentials.credentials,
+                token,
                 key,
                 algorithms=["RS256"],
                 issuer=config.oidc_issuer,
-                audience=config.oidc_audience,
+                audience=audience or config.oidc_audience,
                 options={"require": ["exp", "iat", "sub", "iss", "aud"]},
             )
         else:
             if len(config.auth_secret) < 32:
-                raise HTTPException(503, "AUTH_NOT_CONFIGURED")
+                raise InvalidToken("AUTH_NOT_CONFIGURED", 503)
             claims = jwt.decode(
-                credentials.credentials,
+                token,
                 config.auth_secret,
                 algorithms=["HS256"],
-                audience="growth-api",
+                audience=audience or "growth-api",
                 issuer="growth-local",
                 options={"require": ["exp", "iat", "sub", "iss", "aud"]},
             )
-        result = Principal(
+        return Principal(
             subject=claims["sub"],
             identityType=claims.get("identityType", "workload"),
             tenant=claims["tenant"],
@@ -50,7 +63,21 @@ def principal(
             purposes=claims["purposes"],
         )
     except (jwt.PyJWTError, ValidationError, KeyError, ValueError):
-        raise HTTPException(401, "INVALID_TOKEN") from None
+        raise InvalidToken() from None
+
+
+def principal(
+    request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
+) -> Principal:
+    if credentials is None:
+        raise HTTPException(401, "AUTHENTICATION_REQUIRED", headers={"WWW-Authenticate": "Bearer"})
+    config: Settings = request.app.state.config
+    try:
+        result = decode_principal(
+            credentials.credentials, config, getattr(request.app.state, "jwks", None)
+        )
+    except InvalidToken as error:
+        raise HTTPException(error.status, error.code) from None
     if result.region != config.region:
         raise HTTPException(403, "REGION_DENIED")
     if request.url.path.startswith("/v1/") and (

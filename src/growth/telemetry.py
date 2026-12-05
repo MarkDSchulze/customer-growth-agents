@@ -18,6 +18,9 @@ class JsonFormatter(logging.Formatter):
             "policyVersion",
             "purpose",
             "status",
+            "platform",
+            "tool",
+            "reason",
         ):
             if hasattr(record, key):
                 fields[key] = getattr(record, key)

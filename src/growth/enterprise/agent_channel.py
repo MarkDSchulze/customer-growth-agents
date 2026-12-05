@@ -19,6 +19,7 @@ from growth.enterprise.agent_commerce import (
 )
 from growth.enterprise.contracts import (
     AgentMandate,
+    AgentPlatform,
     AgentPurchaseRequest,
     CustomerContext,
     Scope,
@@ -30,6 +31,15 @@ from growth.enterprise.service import EnterpriseService
 from growth.enterprise.storage import digest, journal, unit
 
 AGENT_SOURCE = "agent-gateway"
+# Roles allowed per operation. The REST routes and the MCP server (ADR-016) both use these.
+ROLES: dict[str, tuple[str, ...]] = {
+    "present_mandate": ("producer", "admin"),
+    "revoke_mandate": ("producer", "admin"),
+    "catalog": ("producer", "operator", "admin"),
+    "submit_request": ("producer", "admin"),
+    "request_status": ("producer", "operator", "admin"),
+    "requests": ("viewer", "operator", "admin", "platform_admin"),
+}
 COLUMNS = (
     "id",
     "mandate",
@@ -47,6 +57,15 @@ COLUMNS = (
 def _require_purpose(identity: Principal) -> None:
     if "agent_commerce" not in identity.purposes:
         raise DomainError("PURPOSE_DENIED", 403)
+
+
+def _channel_refusals(mandate: AgentMandate, channel: AgentPlatform | None) -> list[str]:
+    """A mandate is honoured only on the channel it names (ADR-016).
+
+    Without this, a mandate declaring an allowed platform could be used through a channel the
+    tenant has not allowed. `channel` is None for the REST API, which serves every platform.
+    """
+    return ["AGENT_CHANNEL_MISMATCH"] if channel and mandate.agentPlatform != channel else []
 
 
 def _context(
@@ -86,7 +105,10 @@ def _scope(identity: Principal, config: TenantConfig, customer: str, key: str) -
 
 
 def register_mandate(
-    core: EnterpriseService, identity: Principal, mandate: AgentMandate
+    core: EnterpriseService,
+    identity: Principal,
+    mandate: AgentMandate,
+    channel: AgentPlatform | None = None,
 ) -> dict[str, Any]:
     """Record a mandate presented by an agent platform and return the deterministic verdict."""
     _require_purpose(identity)
@@ -107,7 +129,7 @@ def register_mandate(
                     mandate=body,
                 )
             )
-        reasons = mandate_refusals(
+        reasons = _channel_refusals(mandate, channel) + mandate_refusals(
             mandate, config, _context(core, session, identity, mandate.principal), now()
         )
         journal(
@@ -152,7 +174,12 @@ def _mandate(session: Session, tenant: str, mandate_id: str) -> AgentMandate:
     return AgentMandate.model_validate(row.mandate)
 
 
-def catalog(core: EnterpriseService, identity: Principal, mandate_id: str) -> dict[str, Any]:
+def catalog(
+    core: EnterpriseService,
+    identity: Principal,
+    mandate_id: str,
+    channel: AgentPlatform | None = None,
+) -> dict[str, Any]:
     """Agent-legible catalog: structured, governed facts only (no generated claims)."""
     _require_purpose(identity)
     with unit(core.db, identity.tenant) as session:
@@ -161,7 +188,9 @@ def catalog(core: EnterpriseService, identity: Principal, mandate_id: str) -> di
         config = core.config(session, identity.tenant, identity.region)
         context = _context(core, session, identity, mandate.principal)
         at = now()
-        reasons = mandate_refusals(mandate, config, context, at, "browse")
+        reasons = _channel_refusals(mandate, channel) + mandate_refusals(
+            mandate, config, context, at, "browse"
+        )
         if reasons or context is None:
             return {
                 "mandateId": mandate_id,
@@ -197,7 +226,10 @@ def catalog(core: EnterpriseService, identity: Principal, mandate_id: str) -> di
 
 
 def submit_request(
-    core: EnterpriseService, identity: Principal, request: AgentPurchaseRequest
+    core: EnterpriseService,
+    identity: Principal,
+    request: AgentPurchaseRequest,
+    channel: AgentPlatform | None = None,
 ) -> dict[str, Any]:
     """Verify the mandate deterministically; a verified request becomes a governed workflow."""
     _require_purpose(identity)
@@ -222,7 +254,9 @@ def submit_request(
         if context is not None:
             lines, _, _ = price_lines(request, context)
             amount = sum((line.lineTotal for line in lines), start=type(mandate.maxAmount)(0))
-        reasons = mandate_refusals(mandate, config, context, at, request.intent, amount)
+        reasons = _channel_refusals(mandate, channel) + mandate_refusals(
+            mandate, config, context, at, request.intent, amount
+        )
         status = "REFUSED" if reasons else "VERIFIED"
         session.add(
             AgentRequestRecord(
@@ -274,6 +308,66 @@ def submit_request(
         "status": status,
         "reasons": [],
         "workflowId": result["workflowId"],
+    }
+
+
+def submit_and_dispatch(
+    core: EnterpriseService,
+    identity: Principal,
+    request: AgentPurchaseRequest,
+    inline: bool,
+    channel: AgentPlatform | None = None,
+) -> dict[str, Any]:
+    """Submit a request and, with inline execution, plan and execute its workflow now.
+
+    The REST route and the MCP tool both call this, so they behave the same way.
+    """
+    result = submit_request(core, identity, request, channel)
+    if inline and result.get("workflowId") and not result.get("duplicate"):
+        core.plan(identity.tenant, result["workflowId"])
+        core.execute(identity.tenant, result["workflowId"])
+    return result
+
+
+def _action_state(action: dict[str, Any] | None) -> dict[str, Any] | None:
+    if action is None:
+        return None
+    return {"state": action.get("state"), "reasonCode": action.get("reasonCode")}
+
+
+def request_status(
+    core: EnterpriseService, identity: Principal, mandate_id: str, request_id: str
+) -> dict[str, Any]:
+    """One request's status for the agent that holds its mandate.
+
+    Only requests made under `mandate_id` are visible, so an agent cannot read other agents'
+    requests. Internal seller and service tasks are not returned.
+    """
+    _require_purpose(identity)
+    with unit(core.db, identity.tenant) as session:
+        row = session.get(AgentRequestRecord, (identity.tenant, request_id))
+        if row is None or row.mandate != mandate_id:
+            raise DomainError("AGENT_REQUEST_NOT_FOUND", 404)
+        status, reasons, workflow = row.status, row.reasons, row.workflow
+    view = core.get(identity, workflow) if workflow else None
+    actions = {a["tool"]: a for a in (view or {}).get("actions", [])}
+    quote = next(
+        (
+            c.get("quote")
+            for c in ((view or {}).get("decision") or {}).get("candidates", [])
+            if c.get("quote")
+        ),
+        None,
+    )
+    return {
+        "requestId": request_id,
+        "mandateId": mandate_id,
+        "status": status,
+        "reasons": reasons,
+        "workflowState": (view or {}).get("state"),
+        "quote": quote,
+        "quoteAction": _action_state(actions.get("issue_agent_quote")),
+        "checkoutAction": _action_state(actions.get("create_agent_checkout")),
     }
 
 

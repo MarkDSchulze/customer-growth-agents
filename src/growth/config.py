@@ -63,11 +63,24 @@ class Settings(BaseSettings):
     sandbox_bindings: SecretStr = SecretStr("{}")
     connector_profiles: SecretStr = SecretStr("{}")
     policy_path: str = "workflows/agent-policies.yaml"
+    # MCP server for customer-side agents (ADR-016). stdio reads its bearer token from
+    # GROWTH_MCP_TOKEN; Streamable HTTP takes the token from each request.
+    mcp_token: SecretStr = SecretStr("")
+    mcp_host: str = "127.0.0.1"
+    mcp_port: int = 8100
+    # The resource URL this server is known by (RFC 9728 / RFC 8707). Required for HTTP.
+    mcp_resource_url: str = ""
+    # Expected token audience. Empty means the API's audience; deployments should set a
+    # distinct value so API tokens are not accepted by the MCP server.
+    mcp_audience: str = ""
+    mcp_rate_limit_per_minute: int = 60
 
     @model_validator(mode="after")
     def secure_runtime(self) -> "Settings":
         if not 1 <= self.worker_concurrency <= 256:
             raise ValueError("WORKER_CONCURRENCY_INVALID")
+        if not 1 <= self.mcp_rate_limit_per_minute <= 10_000:
+            raise ValueError("MCP_RATE_LIMIT_INVALID")
         if self.model_provider == "openai_compatible" and (
             not self.model_api_key.get_secret_value()
             or not self.model_name
