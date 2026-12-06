@@ -255,6 +255,51 @@ class Product(DTO):
     currency: Currency = "USD"
 
 
+# Context engineering (ADR-020): where each part of the customer context came from.
+ContextSource = Literal["identity", "consent", "crm", "service", "order", "catalog"]
+ConsentBasis = Literal["consent", "contract", "legitimate_interest", "not_applicable"]
+
+
+class SourceStamp(DTO):
+    """Provenance of one context source: the system of record and when it last confirmed it."""
+
+    system: Ref
+    observedAt: datetime
+    consentBasis: ConsentBasis
+
+    @model_validator(mode="after")
+    def timezone(self) -> "SourceStamp":
+        if self.observedAt.tzinfo is None:
+            raise ValueError("observedAt requires timezone")
+        return self
+
+
+class ContextField(DTO):
+    name: Ref
+    value: bool | int
+    term: Ref
+    dataClass: Ref
+    source: ContextSource
+    system: Ref
+    ageSeconds: int = Field(ge=0)
+    freshnessSeconds: int = Field(ge=1)
+    consentBasis: ConsentBasis
+
+
+class ContextBundle(DTO):
+    """The typed, minimized context one domain decided with (ADR-020)."""
+
+    domain: Domain
+    glossaryVersion: Ref
+    fields: list[ContextField]
+    sources: list[ContextSource]
+    refusals: list[Ref] = Field(default_factory=list)
+    hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    def facts(self) -> dict[str, bool | int]:
+        return {f.name: f.value for f in self.fields}
+
+
 class CustomerContext(DTO):
     customerRef: Ref
     region: Region
@@ -279,6 +324,9 @@ class CustomerContext(DTO):
     serviceRecovered: bool = False
     sourceAvailable: bool = True
     audienceRef: Literal["approved-growth-audience-v1"] = "approved-growth-audience-v1"
+    # Per-source provenance (ADR-020). When absent, every source is taken as observed at
+    # observedAt by the context resolver, as before.
+    provenance: dict[ContextSource, SourceStamp] | None = None
 
     @model_validator(mode="after")
     def timezone(self) -> "CustomerContext":
@@ -443,6 +491,8 @@ class Decision(DTO):
     contextHash: str
     identityVersion: Ref = "synthetic-v1"
     candidates: list[Candidate]
+    # The context bundle each domain decided with (ADR-020); absent on older decisions.
+    contextBundles: list[ContextBundle] = Field(default_factory=list)
     agents: list[dict[str, Any]]
 
 

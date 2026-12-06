@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import {Check, RefreshCw, Users, X} from 'lucide-react';
 import type {Api} from '../lib/api';
-import type {AgentQuote, DeliveryResult, Journey, PersonalizedMessage, TraceEvent, Workflow} from '../lib/types';
+import type {AgentQuote, ContextUsed, DeliveryResult, Journey, PersonalizedMessage, TraceEvent, Workflow} from '../lib/types';
 import {label, time} from '../lib/format';
 import {Badge, DomainChip, StateBadge} from './ui';
 
@@ -135,6 +135,7 @@ export function WorkflowDetail({id, api, close, changed, openCustomer, onError, 
         <ul>{a.findings.map(f => <li key={f}>{f}</li>)}</ul>
         {!a.actsOnSignal && <p className="hint">Context only for this signal</p>}
       </article>)}</div>
+      {e.context && e.context.length > 0 && <ContextPanel bundles={e.context}/>}
       <details className="checks"><summary>Policy gateway checks re-evaluated before execution</summary>
         <ul className="check-list">{e.gatewayChecks.map(c => <li key={c}>{c}</li>)}</ul>
         <p className="hint">{e.authority}</p></details>
@@ -205,4 +206,29 @@ function QuotePreview({q}: {q: AgentQuote}) {
     <p><b>Total {fmt(q.total)}</b>{q.deliveryPromise && <> · delivery by {q.deliveryPromise.slice(0, 10)}</>}</p>
     <p className="hint">{q.returnPolicy}</p>
   </figure>;
+}
+
+const age = (seconds: number) => seconds < 90 ? `${seconds}s` : seconds < 5400 ? `${Math.round(seconds / 60)} min`
+  : seconds < 172800 ? `${Math.round(seconds / 3600)} h` : `${Math.round(seconds / 86400)} d`;
+const shown = (v: boolean | number) => typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v);
+
+/** The minimized, typed context each domain decided with, with provenance (ADR-020). */
+function ContextPanel({bundles}: {bundles: ContextUsed[]}) {
+  return <section aria-labelledby="context-title">
+    <h3 className="subhead" id="context-title">Context used</h3>
+    <p className="hint">Each domain saw only the facts its agent may read. Every fact names its source, age and consent basis; a stale or missing source blocks the domain.</p>
+    {bundles.map(b => <details key={b.domain} className="context-bundle">
+      <summary><DomainChip name={b.domain}/> {b.fields.length} facts from {Array.from(new Set(b.fields.map(f => f.source))).join(', ') || 'no sources'}
+        {b.blocked.length ? <Badge tone="amber">Blocked: {b.blocked.map(x => label(x.code)).join(', ')}</Badge>
+          : <Badge tone="green">All sources fresh</Badge>}</summary>
+      <table className="responsive" aria-label={`${b.domain} context`}><thead><tr><th>Fact</th><th>Value</th><th>Source</th><th>Age</th><th>Basis</th></tr></thead>
+        <tbody>{b.fields.map(f => <tr key={f.name}>
+          <td data-label="Fact"><strong>{f.label}</strong><br/><span className="hint">{f.definition}</span></td>
+          <td data-label="Value">{shown(f.value)}</td>
+          <td data-label="Source">{f.source}<br/><code>{f.system}</code></td>
+          <td data-label="Age">{age(f.ageSeconds)}{!f.fresh && <> <Badge tone="amber">Stale</Badge></>}</td>
+          <td data-label="Basis">{label(f.consentBasis)}</td></tr>)}</tbody></table>
+      <p className="hint">Glossary {b.glossaryVersion} · bundle <code>{b.hash.slice(0, 12)}</code></p>
+    </details>)}
+  </section>;
 }

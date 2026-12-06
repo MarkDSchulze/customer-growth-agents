@@ -227,6 +227,15 @@ def routes(
         updated = service.select_models(identity, body)
         return {"reasoningModel": updated.reasoningModel, "contentModel": updated.contentModel}
 
+    @router.get("/glossary")
+    def glossary(identity: Identity) -> dict[str, Any]:
+        """Business glossary (ADR-020): the meaning, source and freshness of each context fact."""
+        require(identity, "viewer", "operator", "admin", "platform_admin")
+        from growth.enterprise.context import REQUIRED
+        from growth.enterprise.context import glossary as terms
+
+        return {**terms(), "requiredSources": {d: list(s) for d, s in REQUIRED.items()}}
+
     @router.get("/agents")
     def agents(identity: Identity) -> dict[str, Any]:
         """Agent identities (ADR-019): owner, scope, kill switch and recent attributable actions."""

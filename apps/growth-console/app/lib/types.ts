@@ -75,6 +75,7 @@ export type Explanation = {
   headline: string;
   domainsEngaged: DomainName[];
   assessments: Assessment[];
+  context?: ContextUsed[];
   actions: ActionExplanation[];
   approvalRequired: boolean;
   gatewayChecks: string[];
@@ -285,3 +286,13 @@ export type AgentIdentity = {
 };
 
 export type AgentRegistry = {version: string; runtimeRegion: string; items: AgentIdentity[]};
+
+/** The context one domain decided with (ADR-020). */
+export type ContextUsed = {
+  domain: DomainName;
+  hash: string;
+  glossaryVersion: string;
+  blocked: {code: string; category: string; explanation: string}[];
+  fields: {name: string; label: string; definition: string; value: boolean | number; source: string; system: string;
+    ageSeconds: number; fresh: boolean; consentBasis: string; dataClass: string}[];
+};

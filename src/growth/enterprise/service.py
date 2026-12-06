@@ -500,6 +500,7 @@ class EnterpriseService:
                 contextHash=digest(context.model_dump(mode="json")),
                 identityVersion=context.identityVersion,
                 candidates=plan.candidates,
+                contextBundles=plan.bundles,
                 agents=plan.agents,
             )
             if arm == "treatment":

@@ -301,11 +301,30 @@ class ConnectorRegistry:
             if not a["shopify"] and not a["operations"]:
                 purposes = [p for p in purposes if p not in COMMERCE_PURPOSES]
             known = bool(consent["identityKnown"]) and bool(commerce.pop("identityKnown"))
+            # Provenance (ADR-020): only sources actually read are stamped; a domain whose
+            # source is not connected fails closed with CONTEXT_FIELD_MISSING.
+            read_at = now()
+            crm_system = "salesforce" if a["salesforce"] else "dynamics-365"
+            consent_system = "adobe-experience-platform" if a["adobe"] else crm_system
+            stamps: dict[str, tuple[str, str]] = {
+                "identity": (consent_system, "contract"),
+                "consent": (consent_system, "consent"),
+                "crm": (crm_system, "legitimate_interest"),
+                "service": (crm_system, "contract"),
+            }
+            if a["shopify"] or a["operations"]:
+                commerce_system = "shopify" if a["shopify"] else "erp-operations"
+                stamps["order"] = (commerce_system, "contract")
+                stamps["catalog"] = (commerce_system, "not_applicable")
             context = CustomerContext.model_validate(
                 {
                     "customerRef": scope.customerRef,
                     "region": scope.region,
-                    "observedAt": now(),
+                    "observedAt": read_at,
+                    "provenance": {
+                        source: {"system": system, "observedAt": read_at, "consentBasis": basis}
+                        for source, (system, basis) in stamps.items()
+                    },
                     **crm,
                     **commerce,
                     "purposeAllowed": purposes,

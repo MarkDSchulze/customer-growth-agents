@@ -535,6 +535,30 @@
             "title": "Products",
             "type": "array"
           },
+          "provenance": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/SourceStamp"
+                },
+                "propertyNames": {
+                  "enum": [
+                    "identity",
+                    "consent",
+                    "crm",
+                    "service",
+                    "order",
+                    "catalog"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance"
+          },
           "purposeAllowed": {
             "items": {
               "enum": [
@@ -1354,6 +1378,39 @@
         "title": "Snapshot",
         "type": "object"
       },
+      "SourceStamp": {
+        "additionalProperties": false,
+        "description": "Provenance of one context source: the system of record and when it last confirmed it.",
+        "properties": {
+          "consentBasis": {
+            "enum": [
+              "consent",
+              "contract",
+              "legitimate_interest",
+              "not_applicable"
+            ],
+            "title": "Consentbasis",
+            "type": "string"
+          },
+          "observedAt": {
+            "format": "date-time",
+            "title": "Observedat",
+            "type": "string"
+          },
+          "system": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+            "title": "System",
+            "type": "string"
+          }
+        },
+        "required": [
+          "system",
+          "observedAt",
+          "consentBasis"
+        ],
+        "title": "SourceStamp",
+        "type": "object"
+      },
       "TenantConfig": {
         "additionalProperties": false,
         "properties": {
@@ -1650,7 +1707,7 @@
   },
   "info": {
     "title": "Customer Growth Agents",
-    "version": "2.5.0"
+    "version": "2.6.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3282,6 +3339,35 @@
           }
         ],
         "summary": "Ingest",
+        "tags": [
+          "Enterprise orchestration"
+        ]
+      }
+    },
+    "/v2/glossary": {
+      "get": {
+        "description": "Business glossary (ADR-020): the meaning, source and freshness of each context fact.",
+        "operationId": "glossary_v2_glossary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Glossary V2 Glossary Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Glossary",
         "tags": [
           "Enterprise orchestration"
         ]

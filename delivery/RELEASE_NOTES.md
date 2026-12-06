@@ -10,6 +10,12 @@
   - Models receive only the facts for their data classes, never contact data, and call no tools.
   - Actions are attributed to the acting agent in the audit journal. `GET /v2/agents` lists identities and recent actions.
   - Console: **Operate → Agents**.
+- **Context engineering** (ADR-020, API 2.6.0).
+  - A versioned business glossary (`contracts/glossary.yaml`, `GET /v2/glossary`) defines every context fact, source, freshness window and consent basis.
+  - Optional per-source provenance on the customer context (system of record, confirmation time, consent basis). The connector resolver and demo data provide it.
+  - Each domain decides with a typed, minimized, hashed context bundle that is stored on the decision and is exactly what the model sees.
+  - A stale or missing source suppresses only the domains that depend on it (`CONTEXT_SOURCE_STALE`, `CONTEXT_FIELD_MISSING`), at planning and again before execution.
+  - Console: **Context used** in workflow detail.
 
 ## 0.10.0 — 2026-12-05 (additive; API 2.4.0; schema version 4)
 

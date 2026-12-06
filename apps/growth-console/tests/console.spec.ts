@@ -217,3 +217,19 @@ test('agent registry shows scoped identities, attributes actions and switches an
   await sales.getByRole('button', {name: 'Switch on Sales agent'}).click();
   await expect(sales.getByText('Active')).toBeVisible();
 });
+
+test('workflow detail shows the minimized context each domain used, with provenance', async ({page}) => {
+  await seeded(page);
+  const detail = await inspect(page, 'Maya Chen Abandoned cart');
+  await expect(detail.getByRole('heading', {name: 'Context used'})).toBeVisible();
+  const marketing = detail.locator('details.context-bundle').filter({has: page.locator('.domain-chip', {hasText: 'Marketing'})});
+  await expect(marketing.getByText('All sources fresh')).toBeVisible();
+  await marketing.locator('summary').click();
+  const table = detail.getByRole('table', {name: 'Marketing context'});
+  await expect(table.getByText('Email consent')).toBeVisible();
+  await expect(table.getByRole('row', {name: /^Email consent/}).getByText('consent-platform')).toBeVisible();
+  await expect(table.getByText('Recent order')).toHaveCount(0);
+  await accessible(page);
+  await table.scrollIntoViewIfNeeded();
+  await page.screenshot({path: 'test-results/context-panel.png'});
+});

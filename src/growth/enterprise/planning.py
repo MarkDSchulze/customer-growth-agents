@@ -6,10 +6,12 @@ from typing import Any, Literal, Protocol, cast
 from growth.db import now
 from growth.enterprise import agents_registry as domain_agents
 from growth.enterprise.agent_commerce import AgentRequestView, build_quote, mandate_refusals
+from growth.enterprise.context import bundle as context_bundle
 from growth.enterprise.contracts import (
     DOMAIN_TOOLS,
     Advice,
     Candidate,
+    ContextBundle,
     CustomerContext,
     Domain,
     TenantConfig,
@@ -131,6 +133,7 @@ def findings(domain: Domain, context: CustomerContext) -> list[str]:
 class Plan:
     candidates: list[Candidate]
     agents: list[dict[str, object]]
+    bundles: list[ContextBundle]
 
 
 def eligibility(context: CustomerContext, purpose: str) -> list[str]:
@@ -179,12 +182,23 @@ def build(
         gateway if not eligibility(context, purpose) and model.enabled else DeterministicGateway()
     )
 
+    # Context engineering (ADR-020): each domain decides with a typed, minimized bundle whose
+    # fields carry glossary term, source, age and consent basis. Its facts are what advise() sees.
+    at = now()
+    bundles: dict[str, ContextBundle] = {
+        domain: context_bundle(
+            context, domain, facts, domain_agents.domain_agent(tenant, domain), model, at=at
+        )
+        for domain in DOMAINS
+    }
+
     def reason(domain: Domain) -> dict[str, object]:
         identity = domain_agents.domain_agent(tenant, domain)
         source = advisor if identity.enabled else DeterministicGateway()
-        advice, version = source.advise(domain, domain_agents.minimize(facts, identity, model))
+        advice, version = source.advise(domain, bundles[domain].facts())
         return {
             "domain": domain,
+            "contextHash": bundles[domain].hash,
             "agentId": identity.agentId,
             "agentEnabled": identity.enabled,
             "advice": advice.model_dump(),
@@ -217,6 +231,7 @@ def build(
         if domain not in tenant.allowedDomains:
             denied.append("DOMAIN_DENIED")
         tool = tool or DOMAIN_TOOLS[domain][0]
+        denied += bundles[domain].refusals
         denied += domain_agents.refusals(
             domain_agents.domain_agent(tenant, domain), tool, purpose, tenant.region
         )
@@ -322,7 +337,6 @@ def build(
     if signal == "agent_purchase_request" and agent is not None:
         # Agentic commerce (ADR-015): customer-initiated, so no holdout and no promotional
         # suppression; the mandate, quote and service state decide, and people approve big orders.
-        at = now()
         quote, problems = build_quote(agent, context, tenant, offer_usage or OfferUsage(), at)
         total = quote.total if quote else None
         evidence = ["MANDATE_VERIFIED", "PRICE_CURRENT", "IN_STOCK"]
@@ -403,4 +417,4 @@ def build(
             for c in candidates
         ]
     candidates.sort(key=lambda c: (-c.score, c.domain))
-    return Plan(candidates, agents)
+    return Plan(candidates, agents, list(bundles.values()) if assess else [])

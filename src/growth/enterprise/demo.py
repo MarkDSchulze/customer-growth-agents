@@ -154,6 +154,24 @@ def _outcome(
             raise
 
 
+def provenance(at: Any) -> dict[str, dict[str, Any]]:
+    """Synthetic per-source provenance (ADR-020): each system last confirmed its data recently."""
+    from datetime import timedelta
+
+    stamps = {
+        "identity": ("identity-graph", "contract", timedelta(hours=3)),
+        "consent": ("consent-platform", "consent", timedelta(hours=2)),
+        "crm": ("crm", "legitimate_interest", timedelta(hours=6)),
+        "service": ("service-desk", "contract", timedelta(minutes=2)),
+        "order": ("order-management", "contract", timedelta(minutes=5)),
+        "catalog": ("commerce-catalog", "not_applicable", timedelta(minutes=1)),
+    }
+    return {
+        source: {"system": system, "consentBasis": basis, "observedAt": at - age}
+        for source, (system, basis, age) in stamps.items()
+    }
+
+
 def _signal(
     core: EnterpriseService,
     identity: Principal,
@@ -166,7 +184,13 @@ def _signal(
     core.fixture(
         identity,
         CustomerContext.model_validate(
-            {"customerRef": customer, "region": identity.region, "observedAt": now(), **context}
+            {
+                "customerRef": customer,
+                "region": identity.region,
+                "observedAt": now(),
+                "provenance": provenance(now()),
+                **context,
+            }
         ),
     )
     event = SignalEvent.model_validate(
@@ -300,6 +324,7 @@ def seed_agents(
                     "customerRef": customer,
                     "region": identity.region,
                     "observedAt": at,
+                    "provenance": provenance(at),
                     **BASE_CONTEXT,
                     **agent.context,
                 }

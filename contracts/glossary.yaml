@@ -1,0 +1,89 @@
+# Growth OS business glossary (ADR-020). Versioned with the contracts.
+# Every field in a decision's context bundle maps to one term here; the contract tests enforce it.
+version: glossary-v1
+sources:
+  identity: {label: Identity graph, freshnessSeconds: 86400, consentBasis: contract,
+    definition: Which customer record a signal belongs to, and whether that link is confirmed.}
+  consent: {label: Consent and preferences, freshnessSeconds: 86400, consentBasis: consent,
+    definition: The customer's recorded permissions for email and advertising, and the purposes they allow.}
+  crm: {label: CRM, freshnessSeconds: 86400, consentBasis: legitimate_interest,
+    definition: Account, lead and engagement facts maintained by sales and marketing.}
+  service: {label: Service desk, freshnessSeconds: 900, consentBasis: contract,
+    definition: Open service cases, their severity and whether recovery is confirmed.}
+  order: {label: Order management, freshnessSeconds: 3600, consentBasis: contract,
+    definition: Orders, fulfillment and delivery state.}
+  catalog: {label: Product catalog, freshnessSeconds: 900, consentBasis: not_applicable,
+    definition: Products, stock, entitlement and current prices.}
+terms:
+  email_consent:
+    label: Email consent
+    field: emailConsent
+    source: consent
+    dataClass: consent
+    definition: The customer has granted permission to receive marketing email from this brand. Without it no email journey runs.
+  advertising_consent:
+    label: Advertising consent
+    field: advertisingConsent
+    source: consent
+    dataClass: consent
+    definition: The customer has granted permission to be included in paid-media audiences.
+  critical_service_case:
+    label: Critical service case
+    field: severeCase
+    source: service
+    dataClass: service
+    definition: An open service case at the highest severity. While one is open, promotional contact is suppressed and Service leads.
+  service_recovery_confirmed:
+    label: Service recovery confirmed
+    field: serviceRecovered
+    source: service
+    dataClass: service
+    definition: The service desk confirms the customer's issue was resolved to their satisfaction.
+  recent_order:
+    label: Recent order
+    field: ordered
+    source: order
+    dataClass: order
+    definition: The customer placed an order within the last 72 hours, so recovery or recommendation messages are not sent.
+  eligible_products:
+    label: Eligible products
+    field: availableProducts
+    source: catalog
+    dataClass: commercial
+    definition: The number of products in the customer's context that are in stock, entitled for this customer and at a current price.
+  lead_fit:
+    label: Lead fit
+    field: leadFit
+    source: crm
+    dataClass: behavioral
+    definition: How closely the account matches the ideal customer profile, from 0 to 100. It carries 70% of the lead score.
+  engagement:
+    label: Engagement
+    field: engagement
+    source: crm
+    dataClass: behavioral
+    definition: Recent observed engagement with the brand, from 0 to 100. It carries 30% of the lead score.
+  lifecycle_stage:
+    label: Lifecycle stage
+    definition: Where the customer is in the journey (acquisition, conversion, fulfillment and onboarding, service and retention), set by the signal type.
+  eligibility:
+    label: Eligibility
+    definition: Whether an action may be taken at all, decided by deterministic rules on identity, purpose, consent, service state and context freshness. A model never decides eligibility.
+  consent_basis:
+    label: Consent basis
+    definition: The lawful basis under which a source's data is used (consent, contract, legitimate interest, or not applicable for non-personal data).
+  freshness:
+    label: Freshness
+    definition: How long a source's data may be relied on after the system of record last confirmed it. Older data fails closed.
+  current_price:
+    label: Current price
+    definition: A price confirmed by the catalog within its freshness window. Offers and quotes are never made on a price that is not current.
+  stock:
+    label: Stock
+    definition: Units on hand reported by the catalog or order system. Out-of-stock products are never recommended or quoted.
+  margin:
+    label: Contribution margin
+    definition: The share of the price left after product costs, from the catalog. Offers are checked against it.
+  margin_floor:
+    label: Margin floor
+    definition: The minimum contribution margin that must remain after an approved offer. An offer that would breach it is not made.

@@ -162,6 +162,14 @@ REASONS: dict[str, tuple[str, str]] = {
     ),
     "TOOL_DENIED": ("governance", "The requested tool is not authorized for this domain."),
     "KILL_SWITCH": ("governance", "A tenant or global kill switch paused execution."),
+    "CONTEXT_SOURCE_STALE": (
+        "governance",
+        "A source this domain depends on is older than its freshness window, so it fails closed.",
+    ),
+    "CONTEXT_FIELD_MISSING": (
+        "governance",
+        "A source this domain depends on is missing from the customer context, so it fails closed.",
+    ),
     "AGENT_DISABLED": ("governance", "This domain agent is switched off for the tenant."),
     "AGENT_TOOL_OUT_OF_SCOPE": (
         "governance",
@@ -353,6 +361,35 @@ def reason(code: str | None) -> dict[str, str]:
     return {"code": code or "", "category": category, "explanation": text}
 
 
+def explain_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
+    """The context one domain decided with, in business terms (ADR-020)."""
+    from growth.enterprise.context import glossary
+
+    terms = glossary()["terms"]
+    sources = glossary()["sources"]
+    return {
+        "domain": bundle["domain"],
+        "hash": bundle["hash"],
+        "glossaryVersion": bundle["glossaryVersion"],
+        "blocked": [reason(code) for code in bundle.get("refusals", [])],
+        "fields": [
+            {
+                "name": f["name"],
+                "label": terms[f["term"]]["label"],
+                "definition": terms[f["term"]]["definition"],
+                "value": f["value"],
+                "source": sources[f["source"]]["label"],
+                "system": f["system"],
+                "ageSeconds": f["ageSeconds"],
+                "fresh": f["ageSeconds"] <= f["freshnessSeconds"],
+                "consentBasis": f["consentBasis"],
+                "dataClass": f["dataClass"],
+            }
+            for f in bundle["fields"]
+        ],
+    }
+
+
 def explain(view: dict[str, Any]) -> dict[str, Any]:
     signal = SIGNALS.get(view["signal"])
     decision = view.get("decision") or {}
@@ -405,6 +442,7 @@ def explain(view: dict[str, Any]) -> dict[str, Any]:
         }
         for agent in decision.get("agents", [])
     ]
+    context = [explain_bundle(b) for b in decision.get("contextBundles", [])]
     engaged = sorted({a["domain"] for a in view["actions"]})
     executed = [a for a in actions if a["decision"] == "executed"]
     suppressed = [a for a in actions if a["decision"] == "suppressed"]
@@ -427,6 +465,7 @@ def explain(view: dict[str, Any]) -> dict[str, Any]:
         "headline": headline,
         "domainsEngaged": engaged,
         "assessments": assessments,
+        "context": context,
         "actions": actions,
         "approvalRequired": any(
             a["state"] == "AWAITING_APPROVAL"
