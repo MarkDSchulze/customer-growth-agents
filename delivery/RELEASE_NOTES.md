@@ -1,5 +1,16 @@
 # Release notes
 
+## 1.0.0 — unreleased (additive)
+
+### Added
+- **Agent identity and least privilege** (ADR-019, API 2.5.0).
+  - Each domain agent and each model has an identity: owner, tools, purposes, data classes, regions, approval limit, kill switch and version.
+  - Scope is defined in code. Tenants can narrow it or switch an agent off (`PUT /v2/agents/{agentId}`, audited) but never widen it.
+  - The gateway refuses out-of-scope calls at planning and again before execution (`AGENT_DISABLED`, `AGENT_TOOL_OUT_OF_SCOPE`, `AGENT_PURPOSE_OUT_OF_SCOPE`, `AGENT_REGION_DENIED`). Agent checkouts above the agent's limit wait for a person (`AGENT_APPROVAL_LIMIT`).
+  - Models receive only the facts for their data classes, never contact data, and call no tools.
+  - Actions are attributed to the acting agent in the audit journal. `GET /v2/agents` lists identities and recent actions.
+  - Console: **Operate → Agents**.
+
 ## 0.10.0 — 2026-12-05 (additive; API 2.4.0; schema version 4)
 
 ### Added

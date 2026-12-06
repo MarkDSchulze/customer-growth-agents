@@ -8,6 +8,7 @@ from growth.auth import Identity, require
 from growth.engine import DomainError
 from growth.enterprise.contracts import (
     AgentMandate,
+    AgentOverride,
     AgentPurchaseRequest,
     ApprovalDecision,
     BudgetDraft,
@@ -225,6 +226,22 @@ def routes(
         require(identity, "admin")
         updated = service.select_models(identity, body)
         return {"reasoningModel": updated.reasoningModel, "contentModel": updated.contentModel}
+
+    @router.get("/agents")
+    def agents(identity: Identity) -> dict[str, Any]:
+        """Agent identities (ADR-019): owner, scope, kill switch and recent attributable actions."""
+        require(identity, "viewer", "operator", "admin", "platform_admin")
+        return service.agents(identity)
+
+    @router.put("/agents/{agent_id}")
+    def override_agent(
+        body: AgentOverride,
+        identity: Identity,
+        agent_id: str = Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"),
+    ) -> dict[str, Any]:
+        """Tenant admin narrows an agent's scope or disables it. Widening is refused (422)."""
+        require(identity, "admin")
+        return service.override_agent(identity, agent_id, body).model_dump(mode="json")
 
     @router.put("/simulation/context")
     def fixture(body: CustomerContext, identity: Identity) -> dict[str, str]:

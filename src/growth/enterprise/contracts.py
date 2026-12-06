@@ -72,6 +72,51 @@ def approval_tool_defaults() -> list[Tool]:
     return ["activate_approved_audience"]
 
 
+# Agent identity and least privilege (ADR-019). Data classes group the minimized facts an agent
+# or model may read; contact data (addresses, phone numbers) is its own class.
+DataClass = Literal["consent", "service", "order", "commercial", "behavioral", "contact"]
+DATA_CLASSES: tuple[DataClass, ...] = (
+    "consent",
+    "service",
+    "order",
+    "commercial",
+    "behavioral",
+    "contact",
+)
+
+
+class AgentIdentity(DTO):
+    """Who an agent or model is, who owns it, and the most it may do (ADR-019).
+
+    Scope is defined in code and reviewed like any other change. Tenants can only narrow it.
+    """
+
+    agentId: Ref
+    kind: Literal["domain_agent", "model"]
+    domain: Domain | None = None
+    label: str = Field(min_length=1, max_length=80)
+    owner: str = Field(min_length=1, max_length=80)
+    tools: list[Tool]
+    purposes: list[Purpose]
+    dataClasses: list[DataClass]
+    regions: list[Region]
+    # The largest order value this agent may commit without a person; above it, approval.
+    approvalLimit: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    enabled: bool = True
+    version: Ref
+
+
+class AgentOverride(DTO):
+    """A tenant's narrowing of an agent's code-defined scope. It can never widen it."""
+
+    enabled: bool | None = None
+    approvalLimit: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    tools: list[Tool] | None = None
+    purposes: list[Purpose] | None = None
+    dataClasses: list[DataClass] | None = None
+    regions: list[Region] | None = None
+
+
 OfferAudience = Literal["any", "hesitant", "engaged", "business"]
 ANY_AUDIENCE: tuple[OfferAudience, ...] = ("any",)
 
@@ -136,6 +181,9 @@ class TenantConfig(DTO):
     returnPolicy: str = Field(
         default="Unused items can be returned within 30 days for a refund.", max_length=200
     )
+    # Per-agent narrowing (ADR-019): disable an agent or model, or reduce its tools, purposes,
+    # data classes, regions or approval limit. Changes are audited.
+    agentOverrides: dict[Ref, AgentOverride] = Field(default_factory=dict, max_length=100)
 
     @model_validator(mode="before")
     @classmethod
@@ -172,6 +220,10 @@ class TenantConfig(DTO):
         if quote is not None and tool == "create_agent_checkout":
             total = Decimal(str(quote["total"] if isinstance(quote, dict) else quote.total))
             if total > self.agentCheckoutApprovalAbove:
+                return True
+            from growth.enterprise.agents_registry import domain_agent
+
+            if total > domain_agent(self, domain).approvalLimit:
                 return True
             message = {
                 "offerId": quote.get("offerId") if isinstance(quote, dict) else quote.offerId

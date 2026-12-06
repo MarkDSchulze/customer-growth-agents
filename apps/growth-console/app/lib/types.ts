@@ -261,3 +261,27 @@ export type ModelCatalog = {
   profiles: ModelProfile[];
   selection: {reasoningModel: string; contentModel: string};
 };
+
+/** Agent identity and least privilege (ADR-019). */
+export type AgentOverride = Partial<{enabled: boolean; approvalLimit: string; tools: string[]; purposes: string[];
+  dataClasses: string[]; regions: string[]}>;
+
+export type AgentIdentity = {
+  agentId: string;
+  kind: 'domain_agent' | 'model';
+  domain: string | null;
+  label: string;
+  owner: string;
+  tools: string[];
+  purposes: string[];
+  dataClasses: string[];
+  regions: string[];
+  approvalLimit: string;
+  enabled: boolean;
+  version: string;
+  override: AgentOverride | null;
+  selectedFor: ('reasoning' | 'content')[];
+  recentActions: {sequence: number; at: string; operation: string; outcome: string; workflowId: string; purpose: string}[];
+};
+
+export type AgentRegistry = {version: string; runtimeRegion: string; items: AgentIdentity[]};

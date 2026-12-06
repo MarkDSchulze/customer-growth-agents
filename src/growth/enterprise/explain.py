@@ -162,6 +162,20 @@ REASONS: dict[str, tuple[str, str]] = {
     ),
     "TOOL_DENIED": ("governance", "The requested tool is not authorized for this domain."),
     "KILL_SWITCH": ("governance", "A tenant or global kill switch paused execution."),
+    "AGENT_DISABLED": ("governance", "This domain agent is switched off for the tenant."),
+    "AGENT_TOOL_OUT_OF_SCOPE": (
+        "governance",
+        "The tool is outside this agent's registered scope, so the agent may not call it.",
+    ),
+    "AGENT_PURPOSE_OUT_OF_SCOPE": (
+        "governance",
+        "This agent is not registered to act for this purpose.",
+    ),
+    "AGENT_REGION_DENIED": ("governance", "This agent is not allowed to run in this region."),
+    "AGENT_APPROVAL_LIMIT": (
+        "approval",
+        "The order value is above this agent's approval limit, so a person must approve it.",
+    ),
     "POLICY_CHANGED": (
         "governance",
         "The tenant policy version changed after planning; the old plan cannot execute.",

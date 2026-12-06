@@ -198,3 +198,22 @@ test('mobile layout and invalid authentication', async ({page}) => {
     .map(e => `${e.tagName}.${(e as HTMLElement).className}`).slice(0, 10));
   expect(overflowing).toEqual([]);
 });
+
+test('agent registry shows scoped identities, attributes actions and switches an agent off', async ({page}) => {
+  await seeded(page);
+  await nav(page, 'Agents').click();
+  await expect(page.getByRole('heading', {name: 'Agent registry', level: 1})).toBeVisible();
+  const sales = page.getByTestId('agent-sales-agent');
+  await expect(sales.getByText('Sales operations')).toBeVisible();
+  await expect(sales.getByText(/create seller task/i)).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Model identities'})).toBeVisible();
+  await sales.getByText(/Recent actions \([1-9]/).click();
+  await expect(sales.getByRole('list', {name: 'Recent actions by Sales agent'})).toBeVisible();
+  await accessible(page);
+  await page.screenshot({path: 'test-results/agent-registry.png', fullPage: true});
+  await sales.getByRole('button', {name: 'Switch off Sales agent'}).click();
+  await expect(page.getByRole('status')).toContainText('Sales agent switched off');
+  await expect(sales.getByText('Switched off')).toBeVisible();
+  await sales.getByRole('button', {name: 'Switch on Sales agent'}).click();
+  await expect(sales.getByText('Active')).toBeVisible();
+});

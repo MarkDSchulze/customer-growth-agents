@@ -195,6 +195,11 @@ main { padding: 28px 32px 0; max-width: 1400px; }
 .connector-row { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
 .connector-row summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); }
 .connector-row .facts { margin-top: 8px; }
+.agent-grid { list-style: none; padding: 0; margin: 0; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.agent-grid .facts { grid-template-columns: 140px 1fr; }
+.agent-actions { list-style: none; padding: 0; margin: 8px 0 0; font-size: 13px; }
+.agent-actions li { display: grid; grid-template-columns: 56px 1fr auto; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.agent-grid .button { justify-self: start; }
 .contents { display: contents; }
 .panel-actions select { height: 36px; border: 1px solid #b9c4c1; border-radius: 7px; padding: 0 8px; background: var(--surface); color: var(--ink); }
 .delivery { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
