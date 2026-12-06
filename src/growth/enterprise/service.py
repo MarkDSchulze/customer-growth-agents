@@ -42,6 +42,7 @@ from growth.enterprise.models import (
     CustomerFixture,
     IngestWindow,
     Journal,
+    ModelUsage,
     OrderEvidence,
     Organization,
     Outbox,
@@ -75,7 +76,7 @@ class EnterpriseService:
         self.gateway = gateway or DeterministicGateway()
         from growth.enterprise.model_registry import ModelRegistry
 
-        self.models = ModelRegistry(self.gateway, "[]", region)
+        self.models = ModelRegistry(self.gateway, "[]", region, simulated=True)
         self.executor = executor or SyntheticExecutor(vendor_db)
 
     def provision(self, config: TenantConfig, actor: str = "platform-bootstrap") -> None:
@@ -143,6 +144,15 @@ class EnterpriseService:
                 f"{selection.reasoningModel}|{selection.contentModel}"[:96],
             )
             return updated
+
+    def _metered(self, profile_id: str, use: str) -> object:
+        from growth.enterprise.metering import MeteredGateway
+
+        gateway = self.models.gateway(profile_id)
+        profile = self.models.profiles.get(profile_id)
+        if profile is None or profile.provider == "builtin":
+            return gateway
+        return MeteredGateway(gateway, profile, use)
 
     def agents(self, identity: Principal) -> dict[str, Any]:
         """The agent registry with this tenant's narrowing and recent attributable actions."""
@@ -464,13 +474,18 @@ class EnterpriseService:
                 return dict(w.decision)
             config = self.config(session, tenant, w.region)
             context = self.context(session, w)
+            # Every call to a selected model is metered (ADR-018); the built-in baseline is free.
+            reasoner, writer = (
+                self._metered(config.reasoningModel, "reasoning"),
+                self._metered(config.contentModel, "content"),
+            )
             plan = build(
                 w.signal,
                 w.purpose,
                 context,
                 config,
-                cast(ModelGateway, self.models.gateway(config.reasoningModel)),
-                writer=self.models.gateway(config.contentModel),
+                cast(ModelGateway, reasoner),
+                writer=writer,
                 offer_usage=self._offer_usage(session, tenant, customer, config),
                 agent=self._agent_view(session, w),
             )
@@ -523,6 +538,26 @@ class EnterpriseService:
                                     arm="treatment" if m.offerArm == "offer" else "control",
                                 )
                             )
+            for metered in (reasoner, writer):
+                for i, usage in enumerate(getattr(metered, "records", [])):
+                    session.add(
+                        ModelUsage(
+                            tenant=tenant,
+                            id=digest([wid, usage.use, i, usage.agent]),
+                            workflow=wid,
+                            purpose=w.purpose,
+                            agent=usage.agent,
+                            profile=usage.profile,
+                            use=usage.use,
+                            input_tokens=usage.input_tokens,
+                            output_tokens=usage.output_tokens,
+                            token_source=usage.token_source,
+                            latency_ms=usage.latency_ms,
+                            cost_micros=usage.cost_micros,
+                            currency=usage.currency,
+                            fallback=usage.fallback,
+                        )
+                    )
             w.decision = decision.model_dump(mode="json")
             w.plan_hash = digest(w.decision)
             for candidate in plan.candidates:

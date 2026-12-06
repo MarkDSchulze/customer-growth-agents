@@ -1133,6 +1133,24 @@ components:
           minimum: 0.0
           title: Holdoutfraction
           type: number
+        humanHandlingCost:
+          additionalProperties:
+            anyOf:
+            - type: number
+            - type: string
+          propertyNames:
+            enum:
+            - Marketing
+            - Sales
+            - Commerce
+            - Service
+          title: Humanhandlingcost
+          type: object
+        humanHandlingCurrency:
+          default: USD
+          pattern: ^[A-Z]{3}$
+          title: Humanhandlingcurrency
+          type: string
         maxPending:
           default: 1000
           maximum: 100000.0
@@ -1249,7 +1267,7 @@ components:
       type: http
 info:
   title: Customer Growth Agents
-  version: 2.6.0
+  version: 2.7.0
 openapi: 3.1.0
 paths:
   /healthz:
@@ -2553,6 +2571,25 @@ paths:
       security:
       - HTTPBearer: []
       summary: Provision
+      tags:
+      - Enterprise orchestration
+  /v2/value:
+    get:
+      description: 'AI unit economics (ADR-018): metered cost, and value only from
+        randomized holdouts.'
+      operationId: value_v2_value_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Value V2 Value Get
+                type: object
+          description: Successful Response
+      security:
+      - HTTPBearer: []
+      summary: Value
       tags:
       - Enterprise orchestration
   /v2/webhooks/shopify/orders:

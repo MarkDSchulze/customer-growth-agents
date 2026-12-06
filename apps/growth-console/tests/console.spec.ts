@@ -169,7 +169,7 @@ test('four distinct domain workspaces, measurement honesty and integrations', as
   await page.locator('.connector-row', {hasText: 'Microsoft Dynamics 365'}).getByText('Contract details').click();
   await expect(page.getByText('Opportunity, forecast or pipeline mutation')).toBeVisible();
   // Tenant model choice: reasoning and content models from the approved catalog.
-  await expect(page.getByLabel('Reasoning (next best action)')).toHaveValue('platform-default');
+  await expect(page.getByLabel('Reasoning (next best action)')).toHaveValue('sim-frontier');
   await page.getByLabel('Content (message copy in approved templates)').selectOption('deterministic');
   await page.getByRole('button', {name: 'Save selection'}).click();
   await expect(page.getByRole('status').filter({hasText: 'Model selection saved'})).toBeVisible();
@@ -232,4 +232,21 @@ test('workflow detail shows the minimized context each domain used, with provena
   await accessible(page);
   await table.scrollIntoViewIfNeeded();
   await page.screenshot({path: 'test-results/context-panel.png'});
+});
+
+test('value view shows metered AI cost and withholds unproven value', async ({page}) => {
+  await seeded(page);
+  await nav(page, 'Value').click();
+  await expect(page.getByRole('heading', {name: 'Value and AI cost', level: 1})).toBeVisible();
+  const tiles = page.getByRole('region', {name: 'AI unit costs'});
+  await expect(tiles.getByText('Cost per decision')).toBeVisible();
+  await expect(tiles.getByText('Attributed, not causal')).toBeVisible();
+  await expect(page.getByRole('note')).toContainText('Synthetic price, not a vendor quote.');
+  await expect(page.getByText('Simulated frontier model')).toBeVisible();
+  // The demo cohort is too small and too recent: no incremental claim is made.
+  await expect(page.getByText('Not estimable').first()).toBeVisible();
+  await expect(page.getByText('Experimental estimate')).toHaveCount(0);
+  await expect(page.getByRole('heading', {name: 'Manual-handling comparison'})).toBeVisible();
+  await accessible(page);
+  await page.screenshot({path: 'test-results/value.png', fullPage: true});
 });

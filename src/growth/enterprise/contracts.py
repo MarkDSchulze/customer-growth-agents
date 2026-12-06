@@ -184,6 +184,17 @@ class TenantConfig(DTO):
     # Per-agent narrowing (ADR-019): disable an agent or model, or reduce its tools, purposes,
     # data classes, regions or approval limit. Changes are audited.
     agentOverrides: dict[Ref, AgentOverride] = Field(default_factory=dict, max_length=100)
+    # Unit economics (ADR-018): what handling one action of each domain manually costs, set by
+    # the tenant from its own operating data. Defaults are illustrative synthetic assumptions.
+    humanHandlingCost: dict[Domain, Decimal] = Field(
+        default_factory=lambda: {  # type: ignore[arg-type]
+            "Marketing": Decimal("2.50"),
+            "Sales": Decimal("18.00"),
+            "Commerce": Decimal("3.00"),
+            "Service": Decimal("9.00"),
+        }
+    )
+    humanHandlingCurrency: Currency = "USD"
 
     @model_validator(mode="before")
     @classmethod

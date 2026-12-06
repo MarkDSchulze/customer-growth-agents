@@ -29,7 +29,9 @@ class ModelProfile(DTO):
 
     id: Ref
     label: str = Field(min_length=1, max_length=80)
-    provider: Literal["builtin", "openai_compatible", "azure_foundry"]
+    # "simulated": development-only stand-ins with synthetic prices (ADR-018). They reproduce
+    # the deterministic baseline's output so cost and evaluation can be demonstrated.
+    provider: Literal["builtin", "openai_compatible", "azure_foundry", "simulated"]
     model: str = Field(default="", max_length=64, pattern=r"^[A-Za-z0-9._:/-]*$")
     region: str = Field(default="", max_length=32)
     # Declared by the operator from the provider's published information; not measured here.
@@ -41,9 +43,55 @@ class ModelProfile(DTO):
     description: str = Field(default="", max_length=240)
 
 
+SYNTHETIC_PRICE = "Synthetic price, not a vendor quote."
+SIMULATED: tuple[ModelProfile, ...] = (
+    ModelProfile(
+        id="sim-efficient",
+        label="Simulated efficient model",
+        provider="simulated",
+        model="simulated-efficient",
+        tier="efficient",
+        inputPricePerMTok=Decimal("0.40"),
+        outputPricePerMTok=Decimal("1.60"),
+        description="Development only. Baseline behaviour, estimated tokens. " + SYNTHETIC_PRICE,
+    ),
+    ModelProfile(
+        id="sim-frontier",
+        label="Simulated frontier model",
+        provider="simulated",
+        model="simulated-frontier",
+        tier="frontier",
+        inputPricePerMTok=Decimal("5.00"),
+        outputPricePerMTok=Decimal("25.00"),
+        description="Development only. Baseline behaviour, estimated tokens. " + SYNTHETIC_PRICE,
+    ),
+)
+
+
+class SimulatedGateway(DeterministicGateway):
+    """A stand-in model: the baseline's advice and copy under a model's name and price."""
+
+    def __init__(self, profile: ModelProfile):
+        self.profile = profile
+
+    def advise(self, domain: Any, facts: dict[str, bool | int]) -> Any:
+        advice, _ = super().advise(domain, facts)
+        return advice, self.profile.model
+
+    def personalize(self, template_id: str, brief: dict[str, Any]) -> tuple[dict[str, str], str]:
+        from growth.enterprise.messaging import TEMPLATES, baseline, baseline_offer
+
+        assert template_id in TEMPLATES
+        return {**baseline(template_id, brief), "offer": baseline_offer(brief)}, self.profile.model
+
+
 class ModelRegistry:
     def __init__(
-        self, platform_gateway: object, profiles_json: str = "[]", region: str = "us-east-1"
+        self,
+        platform_gateway: object,
+        profiles_json: str = "[]",
+        region: str = "us-east-1",
+        simulated: bool = False,
     ):
         self.region = region
         self.platform = platform_gateway
@@ -63,11 +111,16 @@ class ModelRegistry:
             PLATFORM_DEFAULT: self._platform_profile(platform_gateway),
         }
         self._gateways[PLATFORM_DEFAULT] = platform_gateway
+        if simulated:
+            for profile in SIMULATED:
+                sim = profile.model_copy(update={"region": region})
+                self.profiles[sim.id] = sim
+                self._gateways[sim.id] = SimulatedGateway(sim)
         for raw in json.loads(profiles_json or "[]"):
             secret = SecretStr(str(raw.pop("apiKey", "")))
             base_url = str(raw.pop("baseUrl", ""))
             profile = ModelProfile.model_validate(raw)
-            if profile.id in self.profiles or profile.provider == "builtin":
+            if profile.id in self.profiles or profile.provider in ("builtin", "simulated"):
                 raise ValueError("MODEL_PROFILE_INVALID")
             self._check_region(profile)
             if not secret.get_secret_value() or not urlparse(base_url).hostname:
@@ -150,7 +203,9 @@ class ModelRegistry:
         return gateway
 
     def providers(self) -> set[str]:
-        return {p.provider for p in self.profiles.values() if p.provider != "builtin"}
+        return {
+            p.provider for p in self.profiles.values() if p.provider not in ("builtin", "simulated")
+        }
 
     def catalog(self) -> list[dict[str, Any]]:
         """Public profile metadata. Endpoints and credentials are never returned."""

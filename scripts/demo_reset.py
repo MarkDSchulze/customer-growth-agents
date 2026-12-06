@@ -4,6 +4,8 @@ Usage (API running via `make dev` or `make local`):
     uv run python scripts/demo_reset.py                 # reset + seed 9 stories + 240 cohort
     uv run python scripts/demo_reset.py --population 0  # stories only
     uv run python scripts/demo_reset.py --reset-only
+    uv run python scripts/demo_reset.py --mature-cohort  # + a closed synthetic holdout, so
+                                                         #   incremental cost and ROI show
 
 Deletes only the synthetic demo tenant's operational, analytical and simulated vendor rows using
 database-owner credentials from the private .env; the immutable audit chain is kept.
@@ -29,13 +31,18 @@ from sqlalchemy.exc import OperationalError  # noqa: E402
 
 from growth.config import Settings  # noqa: E402
 from growth.db import engine  # noqa: E402
-from growth.enterprise.demo import reset  # noqa: E402
+from growth.enterprise.demo import reset, seed_mature_cohort  # noqa: E402
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--tenant", default="tenant-demo")
 parser.add_argument("--population", type=int, default=240)
 parser.add_argument("--api", default=os.environ.get("GROWTH_DEMO_API", "http://127.0.0.1:8000"))
 parser.add_argument("--reset-only", action="store_true")
+parser.add_argument(
+    "--mature-cohort",
+    action="store_true",
+    help="also seed a larger, backdated synthetic holdout with closed windows (ADR-018)",
+)
 parser.add_argument(
     "--target",
     choices=["auto", "compose", "local"],
@@ -119,3 +126,6 @@ print(
     f"({len(stories)} stories, incl. refused agent requests) and "
     f"{body['cohort']} cohort customers; demo epoch {body['epoch']}."
 )
+if args.mature_cohort:
+    seeded = seed_mature_cohort(engine(database), args.tenant, config.region)
+    print(f"Seeded a mature synthetic holdout: {seeded} customers with closed windows.")

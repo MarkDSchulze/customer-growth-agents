@@ -1,7 +1,7 @@
 'use client';
 import {useCallback, useMemo, useState} from 'react';
 import {Activity, BarChart3, Bot, GitBranch, Layers3, LayoutDashboard, Link2, LockKeyhole, RefreshCw,
-  ShieldCheck, ShoppingCart, Users, X} from 'lucide-react';
+  ShieldCheck, ShoppingCart, TrendingUp, Users, X} from 'lucide-react';
 import {createApi, useWorkspace} from './lib/api';
 import {DOMAINS, domain} from './lib/domains';
 import {label} from './lib/format';
@@ -17,6 +17,7 @@ import {Integrations} from './components/Integrations';
 import {Audit} from './components/Audit';
 import {LegacyRecovery} from './components/LegacyRecovery';
 import {AgentRegistry} from './components/AgentRegistry';
+import {Value} from './components/Value';
 
 const PLATFORM = [
   {name: 'Overview', icon: LayoutDashboard, title: 'Enterprise overview'},
@@ -25,6 +26,7 @@ const PLATFORM = [
   {name: 'Governance', icon: ShieldCheck, title: 'Governance'},
   {name: 'Agents', icon: Bot, title: 'Agent registry'},
   {name: 'Measurement', icon: BarChart3, title: 'Measurement'},
+  {name: 'Value', icon: TrendingUp, title: 'Value and AI cost'},
   {name: 'Integrations', icon: Link2, title: 'Integrations'},
   {name: 'Audit', icon: Activity, title: 'Audit'},
   {name: 'Recovery v1', icon: ShoppingCart, title: 'Cart recovery (v1)'},
@@ -36,6 +38,7 @@ const SUBTITLE: Record<string, string> = {
   Governance: 'Consent, suppression, approvals, kill switches and audit.',
   Agents: 'Who each agent and model is, who owns it, and the most it may do.',
   Measurement: 'Operational success and business outcomes, kept separate and honestly labelled.',
+  Value: 'What AI decisions cost, and what they bought, measured against a holdout.',
   Integrations: 'Connector capabilities, sandbox boundaries and execution mode.',
   Audit: 'Tamper-evident record of every decision and action.',
   'Recovery v1': 'Backward-compatible v1 cart recovery contract.',
@@ -148,6 +151,7 @@ export default function Home() {
           {view === 'Governance' && <Governance data={data} open={open} toggleKill={toggleKill} exportAudit={exportAudit} busy={busy}/>}
           {view === 'Agents' && <AgentRegistry api={api} open={open} onError={onError}/>}
           {view === 'Measurement' && <Measurement data={data}/>}
+          {view === 'Value' && <Value api={api} onError={onError}/>}
           {view === 'Integrations' && <Integrations data={data} api={api} onError={onError}/>}
           {view === 'Audit' && <Audit token={token} exportAudit={exportAudit} updated={data.updated}/>}
           {view === 'Recovery v1' && <LegacyRecovery api={api} tenantId={data.legacy?.tenantId ?? 'tenant-demo'} onError={onError}/>}

@@ -73,6 +73,14 @@ with db.begin() as conn:
             if "channel" not in columns:
                 conn.execute(text("ALTER TABLE enterprise_outcome ADD COLUMN channel VARCHAR(16)"))
         conn.execute(text("INSERT INTO schema_migration (version) VALUES (4)"))
+    present_v5 = conn.scalar(text("SELECT version FROM schema_migration WHERE version=5"))
+    if present_v5 is None:
+        if db.dialect.name == "postgresql":
+            v1_connection = conn.connection.driver_connection
+            if not isinstance(v1_connection, psycopg.Connection):
+                raise TypeError("PostgreSQL driver required")
+            v1_connection.execute(Path("schemas/005-v1.sql").read_text())
+        conn.execute(text("INSERT INTO schema_migration (version) VALUES (5)"))
     if db.dialect.name == "postgresql" and os.environ.get("GROWTH_APP_DB_PASSWORD"):
         raw = conn.connection.driver_connection
         if not isinstance(raw, psycopg.Connection):
@@ -102,12 +110,13 @@ with db.begin() as conn:
         )
         raw.execute(
             "GRANT SELECT, INSERT ON enterprise_event_receipt, enterprise_assignment, "
-            "enterprise_audit, enterprise_order_evidence, enterprise_outcome TO growth_app"
+            "enterprise_audit, enterprise_order_evidence, enterprise_outcome, "
+            "enterprise_model_usage TO growth_app"
         )
         raw.execute(
             "GRANT SELECT, INSERT, UPDATE ON enterprise_agent_mandate, enterprise_agent_request "
             "TO growth_app"
         )
 print(
-    "Schema version 4 ready. Rollback is application rollback; preserve audit and vendor receipts."
+    "Schema version 5 ready. Rollback is application rollback; preserve audit and vendor receipts."
 )

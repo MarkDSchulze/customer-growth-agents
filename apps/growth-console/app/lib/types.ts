@@ -296,3 +296,29 @@ export type ContextUsed = {
   fields: {name: string; label: string; definition: string; value: boolean | number; source: string; system: string;
     ageSeconds: number; fresh: boolean; consentBasis: string; dataClass: string}[];
 };
+
+/** AI unit economics (ADR-018). */
+export type IncrementalValue = {
+  experimentId: string; purpose: string; evidenceLevel: string; estimable: boolean; reason?: string;
+  treatedCustomers?: number; absoluteLift?: number; liftInterval95?: [number, number];
+  incrementalConversions?: [number, number]; aiCostOfTreatment?: number; aiCostBasis?: string;
+  costPerIncrementalConversion?: [number | null, number | null]; marginPerConversion?: number;
+  incrementalMargin?: [number, number]; roi?: [number | null, number | null]; liftDistinguishableFromZero?: boolean;
+};
+
+export type ValueReport = {
+  currency: string;
+  pricing: {simulated: boolean; note: string; tokenNote: string};
+  totals: {decisions: number; meteredModelCalls: number; executedActions: number; approvedActions: number;
+    attributedConversions: number; aiCost: number};
+  unitCosts: {perDecision: number | null; perExecutedAction: number | null; perApprovedAction: number | null;
+    perAttributedConversion: number | null; attributedNote: string};
+  models: {profileId: string; label: string; simulated: boolean; calls: number; uses: string[]; inputTokens: number;
+    outputTokens: number; estimatedTokenShare: number; meanLatencyMs: number; fallbacks: number; unpricedCalls: number;
+    cost: number | null; currency: string}[];
+  incremental: IncrementalValue[];
+  humanBaseline: {byDomain: Record<string, {actions: number; unitCost: number; cost: number}>; manualCost: number;
+    aiCost: number; note: string};
+  dataClassification: string;
+  disclaimer: string;
+};

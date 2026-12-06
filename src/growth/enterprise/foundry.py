@@ -125,6 +125,9 @@ class FoundryGateway:
             json_body=body,
             headers=self._headers(),
         )
+        from growth.enterprise.metering import report_usage
+
+        report_usage(result)
         if not isinstance(result, dict):
             raise ValueError("MODEL_RESPONSE_INVALID")
         advice = Advice.model_validate_json(result["choices"][0]["message"]["content"])
@@ -217,6 +220,9 @@ class FoundryGateway:
             json_body=body,
             headers=self._headers(),
         )
+        from growth.enterprise.metering import report_usage
+
+        report_usage(result)
         if not isinstance(result, dict):
             raise ValueError("MODEL_RESPONSE_INVALID")
         slots = parse_slots(result["choices"][0]["message"]["content"], brief)

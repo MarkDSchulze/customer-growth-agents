@@ -397,7 +397,9 @@ def build(
         # approval binds it and execution re-checks and sends it unchanged.
         # The tenant's content model writes copy; the deterministic baseline if it has none.
         source = advisor if writer is None or advisor is not gateway else writer
-        personalizer = cast(Personalizer, source) if hasattr(source, "personalize") else None
+        personalizer = (
+            cast(Personalizer, source) if callable(getattr(source, "personalize", None)) else None
+        )
 
         def message(journey: str) -> Any:
             # Approved offers (ADR-014): only offers that pass every rule reach the composer.

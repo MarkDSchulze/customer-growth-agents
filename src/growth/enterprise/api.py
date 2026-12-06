@@ -320,6 +320,14 @@ def routes(
 
         return report(service, identity)
 
+    @router.get("/value")
+    def value(identity: Identity) -> dict[str, Any]:
+        """AI unit economics (ADR-018): metered cost, and value only from randomized holdouts."""
+        require(identity, "viewer", "operator", "admin")
+        from growth.enterprise.economics import value as economics
+
+        return economics(service, identity)
+
     @router.get("/customers/{customer}/journey")
     def customer_journey(
         identity: Identity,

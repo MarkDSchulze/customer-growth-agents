@@ -16,6 +16,13 @@
   - Each domain decides with a typed, minimized, hashed context bundle that is stored on the decision and is exactly what the model sees.
   - A stale or missing source suppresses only the domains that depend on it (`CONTEXT_SOURCE_STALE`, `CONTEXT_FIELD_MISSING`), at planning and again before execution.
   - Console: **Context used** in workflow detail.
+- **AI unit economics** (ADR-018, API 2.7.0, schema version 5).
+  - Every call to a selected model is metered: tokens (provider-reported, or estimated and labelled), latency, fallback and cost from the profile's price. Prompts and customer data are never stored.
+  - `GET /v2/value` reports cost per decision, per executed and approved action, and per attributed conversion (labelled attributed, not causal).
+  - Cost per incremental conversion and return on AI cost appear only from randomized holdouts with closed windows, as ranges from the lift interval and from margin, never attributed revenue.
+  - A tenant-set manual-handling cost per domain action gives a comparison baseline.
+  - Development-only simulated model profiles (`sim-efficient`, `sim-frontier`) with synthetic prices; the demo tenant uses them. `demo_reset.py --mature-cohort` adds a labelled synthetic holdout with closed windows.
+  - Console: **Operate → Value**.
 
 ## 0.10.0 — 2026-12-05 (additive; API 2.4.0; schema version 4)
 

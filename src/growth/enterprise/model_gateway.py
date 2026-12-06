@@ -6,6 +6,7 @@ from pydantic import SecretStr, ValidationError
 
 from growth.enterprise.contracts import Advice, Domain
 from growth.enterprise.messaging import PROMPT, parse_slots, slot_schema
+from growth.enterprise.metering import report_usage
 from growth.enterprise.planning import DeterministicGateway
 
 
@@ -78,6 +79,7 @@ class OpenAICompatibleGateway:
                     ],
                 },
             )
+            report_usage(result)
             if not isinstance(result, dict):
                 raise ValueError("MODEL_RESPONSE_INVALID")
             choices = result["choices"]
@@ -110,6 +112,7 @@ class OpenAICompatibleGateway:
                 ],
             },
         )
+        report_usage(result)
         if not isinstance(result, dict):
             raise ValueError("MODEL_RESPONSE_INVALID")
         return parse_slots(result["choices"][0]["message"]["content"], brief), self.model
