@@ -226,6 +226,21 @@ def value(core: EnterpriseService, identity: Principal) -> dict[str, Any]:
             "the demo). It compares handling cost only: people still approve, own and review "
             "this work, and outcomes are not assumed to be equal.",
         },
+        "trust": {
+            "experiments": [
+                {
+                    "experimentId": e["experimentId"],
+                    "purpose": e["purpose"],
+                    "evidenceLevel": e["evidenceLevel"],
+                    **e["trust"],
+                }
+                for e in journeys
+            ],
+            "harmSignals": sum(e["trust"]["harmSignal"] for e in journeys),
+            "note": "Escalation requests, complaints and opt-outs within 72 hours of assignment, "
+            "by arm. A harm signal means treatment is worse than control beyond the interval; "
+            "efficiency never offsets it.",
+        },
         "dataClassification": measured["dataClassification"],
         "disclaimer": "Costs are metered from model calls. Value is shown only from randomized "
         "holdouts and only as a range. Synthetic data is not realized business performance.",

@@ -17,6 +17,22 @@ export type PersonalizedMessage = {
   offerId?: string | null;
   offerText?: string | null;
   offerArm?: 'offer' | 'holdout' | null;
+  aiInvolvement?: 'ai_assisted' | 'automated' | 'human' | null;
+  disclosure?: string | null;
+};
+
+export type DataUse = {
+  customerRef: string;
+  decisions: {workflowId: string; decision: string; purpose: string; decidedAt: string; fields: string[]}[];
+  fieldsUsed: {field: string; label: string; meaning: string; source: string; system: string;
+    consentBasis: string; basis: string; usedBy: string[]; plain: string}[];
+  notUsed: string;
+};
+
+type TrustRate = {n: number; customers: number; rate: number | null; interval95: [number, number] | null};
+export type TrustExperiment = {
+  experimentId: string; purpose: string; evidenceLevel: string; observationHours: number; harmSignal: boolean;
+  kinds: Record<'escalation_requested' | 'complaint' | 'opt_out', {treatment: TrustRate; control: TrustRate; harmSignal: boolean}>;
 };
 
 export type Offer = {
@@ -319,6 +335,7 @@ export type ValueReport = {
   incremental: IncrementalValue[];
   humanBaseline: {byDomain: Record<string, {actions: number; unitCost: number; cost: number}>; manualCost: number;
     aiCost: number; note: string};
+  trust: {experiments: TrustExperiment[]; harmSignals: number; note: string};
   dataClassification: string;
   disclaimer: string;
 };

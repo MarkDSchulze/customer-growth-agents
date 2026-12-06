@@ -250,3 +250,29 @@ test('value view shows metered AI cost and withholds unproven value', async ({pa
   await accessible(page);
   await page.screenshot({path: 'test-results/value.png', fullPage: true});
 });
+
+test('messages disclose AI involvement, a person is one step away, and trust sits next to cost', async ({page}) => {
+  await seeded(page);
+  const detail = await inspect(page, 'Maya Chen Abandoned cart');
+  const message = detail.getByRole('figure', {name: 'Personalized message'});
+  await expect(message.locator('.message-disclosure')).toContainText('Written with help from AI. Reply PERSON');
+  await expect(message.getByText(/AI disclosure · fixed wording/)).toBeVisible();
+
+  await nav(page, 'Customers').click();
+  await page.getByLabel('Customer', {exact: true}).selectOption({label: 'Priya Raman'});
+  await expect(page.getByText('Customer asked for a person')).toBeVisible();
+  const used = page.getByRole('region', {name: 'Data used'});
+  await expect(used.getByText('Your email consent, from consent and preferences, used on the basis of your consent.')).toBeVisible();
+  await expect(used.getByText(/Contact details are never given to AI models/)).toBeVisible();
+  await accessible(page);
+  await used.scrollIntoViewIfNeeded();
+  await page.screenshot({path: 'test-results/data-used.png'});
+
+  await nav(page, 'Value').click();
+  const trust = page.getByRole('region', {name: 'Customer trust'});
+  await expect(trust.getByText('No harm signal')).toBeVisible();
+  await expect(trust.getByRole('columnheader', {name: 'Asked for a person'})).toBeVisible();
+  await accessible(page);
+  await trust.scrollIntoViewIfNeeded();
+  await page.screenshot({path: 'test-results/trust.png'});
+});

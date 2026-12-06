@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import type {Api} from '../lib/api';
 import {label, percent} from '../lib/format';
-import type {IncrementalValue, ValueReport} from '../lib/types';
+import type {IncrementalValue, TrustExperiment, ValueReport} from '../lib/types';
 import {Badge, DomainChip, Empty, Metric, Panel} from './ui';
 
 const cash = (v: number | null | undefined, currency: string) => v == null ? '—'
@@ -39,6 +39,17 @@ function Incremental({e, currency}: {e: IncrementalValue; currency: string}) {
       <p className="hint">{e.liftDistinguishableFromZero ? 'The whole interval is above zero.' : 'The interval includes zero: the AI may have had no effect.'} Margin, not revenue, is used for return.</p>
     </>}
   </article>;
+}
+
+const TRUST_KINDS = [['escalation_requested', 'Asked for a person'], ['complaint', 'Complaints'], ['opt_out', 'Opt-outs']] as const;
+
+function TrustCell({k}: {k: TrustExperiment['kinds'][keyof TrustExperiment['kinds']]}) {
+  const r = (x: {rate: number | null; n: number}) => x.n ? percent(x.rate, 1) : '—';
+  return <>
+    <span>{r(k.treatment)} treated · {r(k.control)} holdout</span>
+    {k.harmSignal && <> <Badge tone="red">Harm signal</Badge></>}
+    <div className="hint">{k.treatment.customers} of {k.treatment.n} · {k.control.customers} of {k.control.n}</div>
+  </>;
 }
 
 /** What AI decisions cost, and what that bought, from randomized holdouts only (ADR-018). */
@@ -82,5 +93,17 @@ export function Value({api, onError}: {api: Api; onError: (m: string) => void}) 
         <p className="hint">{h.note}</p>
       </Panel>
     </div>
+    <Panel title="Customer trust" subtitle="Escalations, complaints and opt-outs after AI contact, against the holdout. Efficiency never offsets harm.">
+      <p className="chips">{report.trust.harmSignals
+        ? <Badge tone="red">{report.trust.harmSignals} experiment(s) with a harm signal</Badge>
+        : <Badge tone="green">No harm signal</Badge>}</p>
+      {report.trust.experiments.length ? <table className="responsive"><thead><tr><th scope="col">Experiment</th>
+        {TRUST_KINDS.map(([, name]) => <th key={name} scope="col">{name}</th>)}</tr></thead>
+        <tbody>{report.trust.experiments.map(e => <tr key={e.experimentId}>
+          <td data-label="Experiment"><strong>{label(e.purpose)}</strong><div className="hint">{label(e.evidenceLevel)}</div></td>
+          {TRUST_KINDS.map(([kind, name]) => <td key={kind} data-label={name}><TrustCell k={e.kinds[kind]}/></td>)}</tr>)}</tbody></table>
+        : <Empty>No experiments yet.</Empty>}
+      <p className="hint">{report.trust.note}</p>
+    </Panel>
   </>;
 }

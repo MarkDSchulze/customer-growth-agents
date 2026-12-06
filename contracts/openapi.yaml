@@ -365,6 +365,10 @@ components:
           default: false
           title: Fulfillmentdelayed
           type: boolean
+        humanContactRequested:
+          default: false
+          title: Humancontactrequested
+          type: boolean
         identityKnown:
           default: true
           title: Identityknown
@@ -781,6 +785,9 @@ components:
           - audience_converted
           - case_resolved
           - retention_renewed
+          - escalation_requested
+          - complaint
+          - opt_out
           title: Outcome
           type: string
         outcomeId:
@@ -925,6 +932,7 @@ components:
           - case_resolved
           - order_fulfilled
           - agent_purchase_request
+          - human_contact_requested
           title: Signal
           type: string
         source:
@@ -1267,7 +1275,7 @@ components:
       type: http
 info:
   title: Customer Growth Agents
-  version: 2.7.0
+  version: 2.8.0
 openapi: 3.1.0
 paths:
   /healthz:
@@ -1988,8 +1996,7 @@ paths:
           content:
             application/json:
               schema:
-                additionalProperties:
-                  type: string
+                additionalProperties: true
                 title: Response Agent Mandate Revoke V2 Agent Mandates  Mandate Id  Revoke
                   Post
                 type: object
@@ -2214,6 +2221,83 @@ paths:
       security:
       - HTTPBearer: []
       summary: Connector Catalog
+      tags:
+      - Enterprise orchestration
+  /v2/customers/{customer}/data-use:
+    get:
+      description: What was used to decide about this customer, in plain language
+        (ADR-021).
+      operationId: customer_data_use_v2_customers__customer__data_use_get
+      parameters:
+      - in: path
+        name: customer
+        required: true
+        schema:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Customer
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Customer Data Use V2 Customers  Customer  Data Use
+                  Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Customer Data Use
+      tags:
+      - Enterprise orchestration
+  /v2/customers/{customer}/human-contact:
+    post:
+      description: 'The customer asked to reach a person (ADR-021): a service handoff
+        task, and
+
+        automated marketing contact paused for 72 hours. Idempotent per request ID.'
+      operationId: human_contact_v2_customers__customer__human_contact_post
+      parameters:
+      - in: path
+        name: customer
+        required: true
+        schema:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Customer
+          type: string
+      - in: query
+        name: request
+        required: true
+        schema:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Request
+          type: string
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Human Contact V2 Customers  Customer  Human Contact
+                  Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Human Contact
       tags:
       - Enterprise orchestration
   /v2/customers/{customer}/journey:

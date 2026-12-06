@@ -86,7 +86,7 @@ ACTS_ON: dict[Domain, set[str]] = {
     },
     "Sales": {"lead_submitted", "product_interest"},
     "Commerce": {"product_interest", "cart_abandoned"},
-    "Service": {"service_risk", "case_resolved", "order_fulfilled"},
+    "Service": {"service_risk", "case_resolved", "order_fulfilled", "human_contact_requested"},
 }
 
 
@@ -248,6 +248,10 @@ def build(
         )
 
     promotional = ["OPEN_CRITICAL_CASE"] if context.severeCase else []
+    # A customer who asked for a person gets no automated marketing contact for 72 hours
+    # (ADR-021); service work continues and is handled by people.
+    if context.humanContactRequested:
+        promotional = [*promotional, "HUMAN_CONTACT_REQUESTED"]
     email = [] if context.emailConsent else ["CONSENT_DENIED"]
     stock = next((p for p in context.products if p.inStock and p.entitled and p.priceCurrent), None)
     if signal in ("cart_abandoned", "lead_submitted", "case_resolved"):
@@ -333,6 +337,15 @@ def build(
             if context.severeCase or context.serviceRecovered
             else ["SERVICE_CONTEXT_UNVERIFIED"],
             ["CRITICAL_CASE_OPEN" if context.severeCase else "RECOVERY_CONFIRMED"],
+        )
+    if signal == "human_contact_requested":
+        # The customer asked to reach a person (ADR-021): a handoff task for the service team.
+        add(
+            "Service",
+            100,
+            {"taskType": "customer-requested-person"},
+            [],
+            ["CUSTOMER_REQUESTED_PERSON"],
         )
     if signal == "agent_purchase_request" and agent is not None:
         # Agentic commerce (ADR-015): customer-initiated, so no holdout and no promotional

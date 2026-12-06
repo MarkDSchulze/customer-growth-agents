@@ -183,7 +183,8 @@ class Outcome(Base):
         Index("enterprise_outcome_customer", "tenant", "customer", "occurred"),
         CheckConstraint(
             "kind IN ('order_placed','lead_converted','audience_converted','case_resolved',"
-            "'retention_renewed')"
+            "'retention_renewed','escalation_requested','complaint','opt_out')",
+            name="enterprise_outcome_kind_check",
         ),
         CheckConstraint("amount_minor IS NULL OR amount_minor >= 0"),
     )

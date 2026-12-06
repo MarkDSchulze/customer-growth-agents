@@ -36,6 +36,8 @@ Signal = Literal[
     "case_resolved",
     "order_fulfilled",
     "agent_purchase_request",
+    # The customer asked to reach a person (ADR-021).
+    "human_contact_requested",
 ]
 SIGNAL_PURPOSE: dict[str, Purpose] = {
     "cart_abandoned": "cart_recovery",
@@ -48,6 +50,7 @@ SIGNAL_PURPOSE: dict[str, Purpose] = {
     "order_fulfilled": "commerce_personalization",
     # A customer's own AI agent asks to buy (ADR-015). Must be explicitly allowed per tenant.
     "agent_purchase_request": "agent_commerce",
+    "human_contact_requested": "service_recovery",
 }
 # Purposes a tenant gets by default; agent commerce is opt-in (ADR-015).
 DEFAULT_PURPOSES: list[Purpose] = [
@@ -338,6 +341,8 @@ class CustomerContext(DTO):
     # Per-source provenance (ADR-020). When absent, every source is taken as observed at
     # observedAt by the context resolver, as before.
     provenance: dict[ContextSource, SourceStamp] | None = None
+    # The customer asked for a person in the last 72 hours (ADR-021): no AI-written contact.
+    humanContactRequested: bool = False
 
     @model_validator(mode="after")
     def timezone(self) -> "CustomerContext":
@@ -408,6 +413,9 @@ class PersonalizedMessage(DTO):
     offerId: Ref | None = None
     offerText: str | None = Field(default=None, max_length=160)
     offerArm: Literal["offer", "holdout"] | None = None
+    # Disclosure (ADR-021): how AI was involved, and the fixed template line that says so.
+    aiInvolvement: Literal["ai_assisted", "automated", "human"] | None = None
+    disclosure: str | None = Field(default=None, max_length=200)
 
 
 AgentPlatform = Literal["ucp", "acp", "a2a", "mcp", "direct"]
@@ -566,8 +574,17 @@ class IdentityBinding(DTO):
 
 
 OutcomeKind = Literal[
-    "order_placed", "lead_converted", "audience_converted", "case_resolved", "retention_renewed"
+    "order_placed",
+    "lead_converted",
+    "audience_converted",
+    "case_resolved",
+    "retention_renewed",
+    # Trust measures (ADR-021): the customer asked for a person, complained or opted out.
+    "escalation_requested",
+    "complaint",
+    "opt_out",
 ]
+TRUST_OUTCOMES: tuple[str, ...] = ("escalation_requested", "complaint", "opt_out")
 # Outcomes that count as conversion for each experiment purpose.
 PURPOSE_OUTCOMES: dict[str, set[str]] = {
     "cart_recovery": {"order_placed"},

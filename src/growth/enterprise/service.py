@@ -46,6 +46,7 @@ from growth.enterprise.models import (
     OrderEvidence,
     Organization,
     Outbox,
+    Outcome,
     Receipt,
     Workflow,
 )
@@ -329,6 +330,18 @@ class EnterpriseService:
             .limit(1)
         )
         context.ordered |= bool(recent)
+        # A request to reach a person suppresses automated contact for 72 hours (ADR-021).
+        asked = session.scalar(
+            select(Outcome.id)
+            .where(
+                Outcome.tenant == w.tenant,
+                Outcome.customer == w.customer,
+                Outcome.kind == "escalation_requested",
+                Outcome.occurred >= now() - timedelta(hours=72),
+            )
+            .limit(1)
+        )
+        context.humanContactRequested |= bool(asked)
         return context
 
     def record_order(

@@ -187,9 +187,11 @@ function MessagePreview({m}: {m: PersonalizedMessage}) {
     <p className="message-subject"><b>Subject:</b> <Copy text={m.subject} ai={written.has(m.subject)}/></p>
     {m.body.split('\n\n').map((para, i) => para === m.offerText
       ? <p key={i} className="message-offer"><span className="offer-tag">Approved offer · {m.offerId}</span> {para}</p>
-      : <p key={i}><Copy text={para} ai={written.has(para)}/></p>)}
+      : para === m.disclosure
+        ? <p key={i} className="message-disclosure"><span className="offer-tag">{m.aiInvolvement === 'ai_assisted' ? 'AI disclosure' : 'Automation disclosure'} · fixed wording</span> {para}</p>
+        : <p key={i}><Copy text={para} ai={written.has(para)}/></p>)}
     {m.offerArm === 'holdout' && <p className="hint">Approved offer {m.offerConsidered} was eligible; this customer is in the offer holdout, so the same message goes without it to measure the offer&apos;s effect.</p>}
-    <p className="hint"><mark>Highlighted</mark> text was adapted to this customer; everything else is fixed template copy. Merge fields such as <code>{'{{firstName}}'}</code> are filled by the delivery system.</p>
+    <p className="hint"><mark>Highlighted</mark> text was adapted to this customer; everything else is fixed template copy. Merge fields such as <code>{'{{firstName}}'}</code> are filled by the delivery system. The disclosure is fixed and checked again before sending; the person link opens a handoff to the service team.</p>
   </figure>;
 }
 

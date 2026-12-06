@@ -27,3 +27,8 @@ DROP POLICY IF EXISTS tenant_scope ON enterprise_model_usage;
 CREATE POLICY tenant_scope ON enterprise_model_usage
  USING (tenant=current_setting('app.tenant_id',true))
  WITH CHECK (tenant=current_setting('app.tenant_id',true));
+-- ADR-021: trust outcomes (escalation requested, complaint, opt-out after contact).
+ALTER TABLE enterprise_outcome DROP CONSTRAINT IF EXISTS enterprise_outcome_kind_check;
+ALTER TABLE enterprise_outcome ADD CONSTRAINT enterprise_outcome_kind_check CHECK (kind IN (
+  'order_placed','lead_converted','audience_converted','case_resolved','retention_renewed',
+  'escalation_requested','complaint','opt_out'));

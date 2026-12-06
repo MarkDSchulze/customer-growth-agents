@@ -23,6 +23,13 @@
   - A tenant-set manual-handling cost per domain action gives a comparison baseline.
   - Development-only simulated model profiles (`sim-efficient`, `sim-frontier`) with synthetic prices; the demo tenant uses them. `demo_reset.py --mature-cohort` adds a labelled synthetic holdout with closed windows.
   - Console: **Operate → Value**.
+- **Customer trust in AI-assisted service** (ADR-021, API 2.8.0).
+  - Every journey message carries a fixed disclosure: "Written with help from AI" when a model wrote any slot, "This is an automated message" otherwise, each with a way to reach a person. Models cannot write, remove or contradict it (new content rule `AUTHORSHIP_CLAIM`); sending is refused if it is missing or wrong (`MESSAGE_DISCLOSURE_MISSING`).
+  - `POST /v2/customers/{customerRef}/human-contact` records the request, creates a Service handoff task (`CUSTOMER_REQUESTED_PERSON`) and suppresses automated marketing for 72 hours (`HUMAN_CONTACT_REQUESTED`). New signal `human_contact_requested`.
+  - `GET /v2/customers/{customerRef}/data-use` explains, in plain language, which fields decisions used, from which system and on what basis, from the decision records only.
+  - Agent-channel and MCP responses add `aiInvolvement`, `humanContact` and `dataUse`.
+  - New outcome kinds `escalation_requested`, `complaint` and `opt_out`, never counted as conversions. Rates by arm with intervals and a harm signal appear in measurement and in the Value view.
+  - Console: disclosure in the message preview, **Data used** in Customers, **Customer trust** in Value. Demo story F now ends with the customer asking for a person.
 
 ## 0.10.0 — 2026-12-05 (additive; API 2.4.0; schema version 4)
 

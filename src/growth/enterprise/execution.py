@@ -71,7 +71,8 @@ def validate_parameters(tool: str, payload: dict[str, str]) -> None:
         ),
         "activate_approved_audience": payload == {"audienceRef": "approved-growth-audience-v1"},
         "publish_product_recommendation": set(payload) == {"productRef"},
-        "create_service_recovery_task": payload == {"taskType": "service-recovery"},
+        "create_service_recovery_task": payload
+        in ({"taskType": "service-recovery"}, {"taskType": "customer-requested-person"}),
     }
     if not valid.get(tool, False):
         raise PermanentVendorError("TOOL_PARAMETERS_DENIED")

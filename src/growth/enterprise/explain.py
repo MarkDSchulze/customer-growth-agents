@@ -71,6 +71,14 @@ SIGNALS: dict[str, SignalInfo] = {
         "engagement.",
         "outcome": "Retention or repeat purchase after recovery.",
     },
+    "human_contact_requested": {
+        "title": "Customer asked for a person",
+        "stage": "Service and experience management",
+        "origin": "Service",
+        "opportunity": "The customer asked to reach a person instead of automated contact; "
+        "the service team takes over and automated marketing pauses for 72 hours.",
+        "outcome": "The customer is contacted by a person.",
+    },
     "agent_purchase_request": {
         "title": "Agent purchase request",
         "stage": "Purchase and conversion",
@@ -116,6 +124,19 @@ REASONS: dict[str, tuple[str, str]] = {
     "ADVERTISING_CONSENT_DENIED": (
         "consent",
         "The customer has not given dedicated advertising consent.",
+    ),
+    "HUMAN_CONTACT_REQUESTED": (
+        "trust",
+        "The customer asked to reach a person in the last 72 hours, so automated marketing "
+        "contact is paused while the service team follows up.",
+    ),
+    "CUSTOMER_REQUESTED_PERSON": (
+        "trust",
+        "The customer asked to reach a person; a service handoff task routes them to the team.",
+    ),
+    "MESSAGE_DISCLOSURE_MISSING": (
+        "trust",
+        "The message did not carry the approved AI-involvement disclosure, so it was not sent.",
     ),
     "OPEN_CRITICAL_CASE": (
         "service",

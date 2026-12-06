@@ -16,7 +16,13 @@ from sqlalchemy import func, select
 from growth.contracts import Principal
 from growth.db import now
 from growth.engine import DomainError
-from growth.enterprise.contracts import PURPOSE_OUTCOMES, OutcomeEvent, Purpose, Scope
+from growth.enterprise.contracts import (
+    PURPOSE_OUTCOMES,
+    TRUST_OUTCOMES,
+    OutcomeEvent,
+    Purpose,
+    Scope,
+)
 from growth.enterprise.models import Action, Assignment, Journal, OrderEvidence, Outcome, Workflow
 from growth.enterprise.service import EnterpriseService
 from growth.enterprise.storage import aware, digest, journal, unit
@@ -32,6 +38,9 @@ def _minor(value: Any) -> int | None:
 
 
 def _purposes_for(kind: str, purposes: list[str]) -> list[str]:
+    if kind in TRUST_OUTCOMES:
+        # Trust outcomes (ADR-021) are measured against every purpose, never as conversions.
+        return sorted(purposes, key=lambda p: p != "service_recovery")
     return [p for p in purposes if kind in PURPOSE_OUTCOMES.get(p, set())]
 
 
@@ -136,6 +145,36 @@ def _cohort(
     }
 
 
+def trust_measures(
+    people: list[Assignment], outcomes: dict[str, list[Outcome]], at: datetime
+) -> dict[str, Any]:
+    """Escalations, complaints and opt-outs within the window, by arm (ADR-021).
+
+    A harm signal is raised when the treatment rate's lower bound exceeds the control rate's
+    upper bound: contact made things measurably worse, whatever it did for conversion.
+    """
+    arms = {arm: [p for p in people if p.arm == arm] for arm in ("treatment", "control")}
+    kinds: dict[str, Any] = {}
+    for kind in TRUST_OUTCOMES:
+        rates = {}
+        for arm, members in arms.items():
+            cohort = _cohort(members, outcomes, {kind}, at)
+            rates[arm] = {
+                "n": cohort["n"],
+                "customers": cohort["conversions"],
+                "rate": cohort["conversionRate"],
+                "interval95": cohort["interval95"],
+            }
+        t, c = rates["treatment"], rates["control"]
+        harm = bool(t["n"] and c["n"] and t["interval95"][0] > c["interval95"][1])
+        kinds[kind] = {**rates, "harmSignal": harm}
+    return {
+        "observationHours": OBSERVATION_HOURS,
+        "kinds": kinds,
+        "harmSignal": any(k["harmSignal"] for k in kinds.values()),
+    }
+
+
 def report(core: EnterpriseService, identity: Principal) -> dict[str, Any]:
     with unit(core.db, identity.tenant) as session:
         core.config(session, identity.tenant, identity.region)
@@ -237,6 +276,7 @@ def report(core: EnterpriseService, identity: Principal) -> dict[str, Any]:
                 "incrementalMarginPerEligibleCustomer": incremental,
                 "evidenceLevel": evidence,
                 "interpretation": reading,
+                "trust": trust_measures(people, outcomes, at),
             }
         )
     return {

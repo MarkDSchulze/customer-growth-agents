@@ -46,6 +46,7 @@ from growth.enterprise.demo_data import (
 from growth.enterprise.models import Journal, Organization, Outcome
 from growth.enterprise.service import EnterpriseService
 from growth.enterprise.storage import unit
+from growth.enterprise.trust import request_person
 
 DEMO_SOURCE = "console-enterprise-demo"
 # TenantConfig's default brand, used by earlier synthetic demo provisioning.
@@ -238,21 +239,30 @@ def seed(
                     f"synthetic-{story.key}-{position}-before",
                     step["before"],
                 )
-            result = _signal(
-                core,
-                identity,
-                customer,
-                context,
-                step["signal"],
-                f"demo-e{run}-{story.key}-{position}",
-                correlation,
-            )
+            if step["signal"] == "human_contact_requested":
+                # The customer used the person link in a message (ADR-021).
+                core.fixture(identity, CustomerContext.model_validate(
+                    {"customerRef": customer, "region": identity.region, "observedAt": now(),
+                     "provenance": provenance(now()), **context}))  # fmt: skip
+                result = request_person(
+                    core, identity, customer, f"demo-e{run}-{story.key}-{position}"
+                )
+            else:
+                result = _signal(
+                    core,
+                    identity,
+                    customer,
+                    context,
+                    step["signal"],
+                    f"demo-e{run}-{story.key}-{position}",
+                    correlation,
+                )
             # Planning is idempotent; planning now keeps each story causal in durable mode too.
             core.plan(identity.tenant, result["workflowId"])
             # An order recorded before execution would (correctly) suppress recovery at the
             # execution-time recheck, so execute first. Execution is idempotent and safe to run
             # concurrently with the durable worker.
-            if execution == "inline" or step.get("after"):
+            if execution == "inline" or step.get("after") or step.get("settle"):
                 core.execute(identity.tenant, result["workflowId"])
             if step.get("after"):
                 _outcome(

@@ -88,7 +88,10 @@
         "lead_converted",
         "audience_converted",
         "case_resolved",
-        "retention_renewed"
+        "retention_renewed",
+        "escalation_requested",
+        "complaint",
+        "opt_out"
       ],
       "title": "Outcome",
       "type": "string"
