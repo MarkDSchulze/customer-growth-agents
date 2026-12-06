@@ -21,6 +21,7 @@ from sqlalchemy import func, select
 from growth.contracts import Principal
 from growth.enterprise.contracts import Domain
 from growth.enterprise.measurement import report
+from growth.enterprise.metering import ESTIMATED
 from growth.enterprise.model_registry import SYNTHETIC_PRICE
 from growth.enterprise.models import Action, ModelUsage, Workflow
 from growth.enterprise.service import EnterpriseService
@@ -155,7 +156,7 @@ def value(core: EnterpriseService, identity: Principal) -> dict[str, Any]:
                 "inputTokens": sum(r.input_tokens for r in rows),
                 "outputTokens": sum(r.output_tokens for r in rows),
                 "estimatedTokenShare": round(
-                    sum(r.token_source == "estimated" for r in rows) / len(rows), 3
+                    sum(r.token_source == ESTIMATED for r in rows) / len(rows), 3
                 ),
                 "meanLatencyMs": round(sum(r.latency_ms for r in rows) / len(rows), 1),
                 "fallbacks": sum(r.fallback for r in rows),

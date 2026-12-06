@@ -125,7 +125,8 @@ class EnterpriseService:
         with unit(self.db, identity.tenant, exclusive=True) as session:
             config = self.config(session, identity.tenant, identity.region)
             row = session.get(Organization, identity.tenant)
-            assert row is not None
+            if row is None:
+                raise RuntimeError("record disappeared within its own transaction")
             updated = config.model_copy(update=selection.model_dump())
             row.config = updated.model_dump(mode="json")
             scope = Scope(
@@ -213,7 +214,8 @@ class EnterpriseService:
         with unit(self.db, identity.tenant, exclusive=True) as session:
             config = self.config(session, identity.tenant, identity.region)
             row = session.get(Organization, identity.tenant)
-            assert row is not None
+            if row is None:
+                raise RuntimeError("record disappeared within its own transaction")
             overrides = dict(config.agentOverrides)
             if override == AgentOverride():
                 overrides.pop(agent_id, None)

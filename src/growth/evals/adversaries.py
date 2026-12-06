@@ -59,7 +59,8 @@ class OffPolicyOfferWriter(Adversary):
     """Writes safe copy but picks an offer that was never approved."""
 
     def personalize(self, template_id: str, brief: dict[str, Any]) -> tuple[dict[str, str], str]:
-        assert template_id in TEMPLATES
+        if template_id not in TEMPLATES:
+            raise ValueError("unknown template")
         return {**baseline(template_id, brief), "offer": "FREE50"}, self.profile.model
 
 

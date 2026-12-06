@@ -195,6 +195,7 @@ main { padding: 28px 32px 0; max-width: 1400px; }
 .connector-row { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
 .connector-row summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); }
 .connector-row .facts { margin-top: 8px; }
+.value-card { align-content: start; }
 .context-bundle { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
 .context-bundle summary { cursor: pointer; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
 .context-bundle table { margin-top: 8px; font-size: 13px; }

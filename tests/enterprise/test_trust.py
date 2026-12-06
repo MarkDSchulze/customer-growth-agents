@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from growth.enterprise.contracts import Product
 from growth.enterprise.economics import value
-from growth.enterprise.measurement import record_outcome, trust_measures
+from growth.enterprise.measurement import journey, record_outcome, trust_measures
 from growth.enterprise.messaging import DISCLOSURE, compose, recheck
 from growth.enterprise.models import Action, Assignment, Outcome
 from growth.enterprise.storage import unit
@@ -113,6 +113,11 @@ def test_person_request_is_idempotent_and_records_one_escalation(enterprise):
     with unit(enterprise.db, "tenant-demo") as session:
         kinds = [o.kind for o in session.scalars(select(Outcome))]
     assert kinds == ["escalation_requested"]
+    # The request is part of the customer's journey for the purpose that handles it.
+    seen = journey(enterprise, identity(), "cust-enterprise")
+    assert [o["outcome"] for o in seen["outcomes"]] == ["escalation_requested"]
+    marketing_only = journey(enterprise, identity(purposes=["cart_recovery"]), "cust-enterprise")
+    assert marketing_only["outcomes"] == []
 
 
 def test_suppression_expires_after_72_hours(enterprise):

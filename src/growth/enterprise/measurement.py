@@ -306,6 +306,10 @@ def _outcome_view(o: Outcome) -> dict[str, Any]:
 
 def journey(core: EnterpriseService, identity: Principal, customer: str) -> dict[str, Any]:
     kinds = set().union(*(PURPOSE_OUTCOMES.get(p, set()) for p in identity.purposes))
+    if "service_recovery" in identity.purposes:
+        # A customer asking for a person, complaining or opting out is part of their journey
+        # (ADR-021); it is visible to the purpose that handles it.
+        kinds |= set(TRUST_OUTCOMES)
     with unit(core.db, identity.tenant) as session:
         core.config(session, identity.tenant, identity.region)
         rows = list(

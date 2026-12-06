@@ -20,7 +20,7 @@ function RangeBar({low, high, min, max, name}: {low: number; high: number; min: 
 
 function Incremental({e, currency}: {e: IncrementalValue; currency: string}) {
   const sample = e.experimentId.endsWith('mature-sample');
-  return <article className="connector-row">
+  return <article className="connector-row value-card">
     <div className="row"><strong>{label(e.purpose)}</strong>
       <span className="chips">{sample && <Badge tone="amber">Synthetic mature sample</Badge>}
         <Badge tone={e.estimable ? 'green' : 'gray'}>{e.estimable ? 'Experimental estimate' : 'Not estimable'}</Badge></span></div>
@@ -69,7 +69,7 @@ export function Value({api, onError}: {api: Api; onError: (m: string) => void}) 
       <Metric name="Cost per attributed conversion" value={cash(u.perAttributedConversion, c)} detail="Attributed, not causal" tone="amber"/>
     </section>
     <Panel title="Incremental value" subtitle="Cost per incremental conversion and return are shown only from randomized holdouts with closed windows, and only as ranges.">
-      <div className="connector-grid">{report.incremental.map(e => <Incremental key={e.experimentId} e={e} currency={c}/>)}</div>
+      <div className="connector-grid">{[...report.incremental].sort((a, b) => Number(b.estimable) - Number(a.estimable)).map(e => <Incremental key={e.experimentId} e={e} currency={c}/>)}</div>
       <p className="hint">{u.attributedNote}</p>
     </Panel>
     <div className="two-col">

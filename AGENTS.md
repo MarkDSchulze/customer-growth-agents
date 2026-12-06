@@ -6,7 +6,7 @@ This repository is a **vendor-neutral enterprise Customer Growth AI Agent System
 1. [PRD.md](PRD.md) — personas, capabilities, P0 scope, acceptance criteria.
 2. [ARCHITECTURE.md](ARCHITECTURE.md) — stack, boundaries, L2/L3 interactions, security.
 3. [DATA_MODEL.md](DATA_MODEL.md) — identity, event envelope, physical and logical entities.
-4. [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) — milestones, dependencies, DoD.
+4. [architecture/adr/](architecture/adr/) and [delivery/IMPLEMENTATION_STATUS.md](delivery/IMPLEMENTATION_STATUS.md) — decisions in force and what is verified versus what still needs external validation.
 5. [contracts/openapi.yaml](contracts/openapi.yaml), [contracts/asyncapi.yaml](contracts/asyncapi.yaml), [workflows/agent-policies.yaml](workflows/agent-policies.yaml) — executable contract intent.
 
 ## Conventions
@@ -20,10 +20,10 @@ This repository is a **vendor-neutral enterprise Customer Growth AI Agent System
 - Use small, focused commits/PRs; include tests, documentation and migration/rollback notes for behavior changes. Document proposed architectural changes with an ADR.
 
 ## Quality gates
-- Required: lint/format, static typing, unit tests, API/event contract checks, adapter tests, security/secret scans, synthetic E2E workflow tests.
+- Required: lint/format, static typing, unit tests, API/event contract checks, adapter tests, security/secret scans, synthetic E2E workflow tests, browser tests and the agent evaluation gate (`make eval`).
 - Must test: opt-out, critical case, duplicate/out-of-order events, order completion, kill switch, vendor timeout/retry, cross-tenant isolation and policy bypass attempts.
 - Do not claim an integration, `make` command or test passes until it actually exists and has been executed. Documentation-only baseline is not a runnable application.
 - Never enable live messaging, spend or price mutation without explicit business/security/privacy approval and verified sandbox-to-production controls.
 
 ## Execution sequence
-Implement [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) phases in order, starting with Phase 1 skeleton and Phase 2 synthetic integrations. Preserve the existing L2/L3 design assets under `architecture/`, contracts under `contracts/`, DB reference under `schemas/`, policies under `workflows/`, and requirements under `delivery/`.
+Work ADR-first: propose the decision, then contracts, then implementation, tests, console, docs and release notes in one focused commit. The original phased plan is kept in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for history; [docs/ADLC.md](docs/ADLC.md) describes the lifecycle in use. Preserve the existing L2/L3 design assets under `architecture/`, contracts under `contracts/`, DB reference under `schemas/`, policies under `workflows/`, and requirements under `delivery/`.

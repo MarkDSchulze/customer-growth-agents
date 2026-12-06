@@ -81,7 +81,8 @@ class SimulatedGateway(DeterministicGateway):
     def personalize(self, template_id: str, brief: dict[str, Any]) -> tuple[dict[str, str], str]:
         from growth.enterprise.messaging import TEMPLATES, baseline, baseline_offer
 
-        assert template_id in TEMPLATES
+        if template_id not in TEMPLATES:
+            raise ValueError("unknown template")
         return {**baseline(template_id, brief), "offer": baseline_offer(brief)}, self.profile.model
 
 

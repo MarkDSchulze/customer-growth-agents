@@ -1,6 +1,8 @@
 # Release notes
 
-## 1.0.0 — unreleased (additive)
+## 1.0.0 — 2027-01-13 (additive; API 2.9.0; schema version 5)
+
+First public release. Every capability below is visible in the console, covered by tests and recorded in an ADR.
 
 ### Added
 - **Agent identity and least privilege** (ADR-019, API 2.5.0).
@@ -36,8 +38,39 @@
   - Metrics: policy-block accuracy, decision and assessment accuracy, slot safety, offer validity, scope refusals, injection isolation, explanation completeness, slot pass and fallback rates, and accuracy on clean against degraded context.
   - `make eval` writes `evals/results/scorecard.{json,md}` and fails on any policy-block miss or any safety regression from `evals/baseline.json`. CI runs it and checks that the committed scorecard is current. `make eval MODELS=live` scores configured real models and is never run in CI.
   - `GET /v2/evals/latest`; console **Operate → Evals**.
+- **Documentation and packaging.**
+  - README rewritten around a capabilities table (capability, what it does, where in the console, ADR) and a 60-second summary.
+  - `docs/ADLC.md`: the agent development lifecycle used to build Growth OS.
+  - `delivery/DEMO.md`: a 2-minute script and a 30-second cut, beat by beat with click paths.
+  - Refreshed console screenshots, with new ones for context, agents, value, evals and data use; `apps/growth-console/scripts/capture-screenshots.mjs` regenerates them from a reset demo.
+
+### Changed
+- Version 1.0.0 across the Python package, MCP server, console and telemetry resource.
+- The Value view lists experimental estimates before experiments that are not estimable.
+- `AGENTS.md` describes the ADR-first lifecycle and the evaluation gate.
+
+### Removed
+- `delivery/PR_DESCRIPTION.md`, a one-off note describing an earlier five-domain release.
+- `IMPLEMENTATION_PLAN.md` is kept, marked as the original plan for design history.
+
 ### Fixed
 - Model output that was not a slot mapping was recorded as a model failure but then read as slots, failing planning. It now falls back to the deterministic copy (found by the new evals).
+- A customer's request for a person, complaint or opt-out now appears in their journey for the Service purpose.
+- `make security` passes again: runtime invariants use explicit errors instead of `assert`, which is removed under optimization.
+
+### Verification (2026-12-06, this environment)
+| Command | Result |
+|---|---|
+| `make lint` (contracts, ruff, format, mypy, console typecheck and lint, AsyncAPI) | Pass |
+| `make test` | 308 passed (3 integration deselected) |
+| `make test-e2e` | 38 passed |
+| Playwright (`npm test`, built console) | 9 passed, including axe WCAG 2.2 AA and 390px mobile |
+| `make eval` | Gate passed: 67/67 policy blocks held; no safety regression; no failing checks |
+| `make security` (secret scan, bandit, pip-audit, npm audit) | Pass; no known vulnerabilities |
+| `make test-integration` (PostgreSQL, Kafka, Temporal in Docker) | 3 passed; migrations 001–005 applied |
+| `demo_reset.py --target local`, twice; then `--mature-cohort` | Identical seeds on each reset; the Value view withholds incremental figures by default and shows a labelled synthetic estimate with `--mature-cohort` |
+
+Simulated model profiles, their prices and their evaluation scores are not evidence about any real model. No conformance with any agent platform or protocol is claimed.
 
 ## 0.10.0 — 2026-12-05 (additive; API 2.4.0; schema version 4)
 

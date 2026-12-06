@@ -16,6 +16,8 @@ from growth.enterprise import agents_registry as registry
 from growth.enterprise.model_registry import ModelProfile
 
 CHARS_PER_TOKEN = 4
+# How a usage row's token counts were obtained.
+REPORTED, ESTIMATED = "reported", "estimated"
 
 # Per-thread usage the provider reported on the last call (set by gateways that read it).
 reported = threading.local()
@@ -73,9 +75,9 @@ class MeteredGateway:
         got = getattr(reported, "value", None)
         reported.value = None
         if got is not None:
-            tokens_in, tokens_out, source = got[0], got[1], "reported"
+            tokens_in, tokens_out, source = got[0], got[1], REPORTED
         else:
-            tokens_in, tokens_out, source = estimate(prompt), estimate(output), "estimated"
+            tokens_in, tokens_out, source = estimate(prompt), estimate(output), ESTIMATED
         self.records.append(
             Usage(
                 agent=agent,
