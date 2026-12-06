@@ -169,6 +169,14 @@ class ModelRegistry:
         elif profile.region != self.region:
             raise ValueError("MODEL_REGION_NOT_BOUND")
 
+    def register_simulated(self, profile: ModelProfile, gateway: object) -> None:
+        """Add a simulated stand-in (evaluation harness only, ADR-017). Never a real provider,
+        and never configurable from deployment settings."""
+        if profile.provider != "simulated" or profile.id in self.profiles:
+            raise ValueError("MODEL_PROFILE_INVALID")
+        self.profiles[profile.id] = profile.model_copy(update={"region": self.region})
+        self._gateways[profile.id] = gateway
+
     def allowed(self, profile_id: str, use: Use) -> bool:
         profile = self.profiles.get(profile_id)
         return bool(profile and use in profile.uses)

@@ -30,6 +30,14 @@
   - Agent-channel and MCP responses add `aiInvolvement`, `humanContact` and `dataUse`.
   - New outcome kinds `escalation_requested`, `complaint` and `opt_out`, never counted as conversions. Rates by arm with intervals and a harm signal appear in measurement and in the Value view.
   - Console: disclosure in the message preview, **Data used** in Customers, **Customer trust** in Value. Demo story F now ends with the customer asking for a person.
+- **Agent evaluations and a safety gate** (ADR-017, API 2.9.0).
+  - 21 golden and 16 adversarial scenarios (`evals/scenarios/v1`), run through the real pipeline in isolated databases against the baseline and every catalog profile, plus a degraded-context variant.
+  - Adversarial simulated models (overreaching advice, invented offers, unsafe copy, writing outside slots, following injected instructions, malformed output) exist only inside the harness.
+  - Metrics: policy-block accuracy, decision and assessment accuracy, slot safety, offer validity, scope refusals, injection isolation, explanation completeness, slot pass and fallback rates, and accuracy on clean against degraded context.
+  - `make eval` writes `evals/results/scorecard.{json,md}` and fails on any policy-block miss or any safety regression from `evals/baseline.json`. CI runs it and checks that the committed scorecard is current. `make eval MODELS=live` scores configured real models and is never run in CI.
+  - `GET /v2/evals/latest`; console **Operate → Evals**.
+### Fixed
+- Model output that was not a slot mapping was recorded as a model failure but then read as slots, failing planning. It now falls back to the deterministic copy (found by the new evals).
 
 ## 0.10.0 — 2026-12-05 (additive; API 2.4.0; schema version 4)
 

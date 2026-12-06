@@ -237,6 +237,19 @@ def routes(
 
         return {**terms(), "requiredSources": {d: list(s) for d, s in REQUIRED.items()}}
 
+    @router.get("/evals/latest")
+    def evals_latest(identity: Identity) -> dict[str, Any]:
+        """The committed agent-evaluation scorecard (ADR-017), read-only."""
+        require(identity, "viewer", "operator", "admin")
+        import json
+        from pathlib import Path as FilePath
+
+        path = FilePath(__file__).resolve().parents[3] / "evals" / "results" / "scorecard.json"
+        if not path.exists():
+            raise DomainError("EVALS_NOT_RUN", 404)
+        result: dict[str, Any] = json.loads(path.read_text())
+        return result
+
     @router.get("/agents")
     def agents(identity: Identity) -> dict[str, Any]:
         """Agent identities (ADR-019): owner, scope, kill switch and recent attributable actions."""

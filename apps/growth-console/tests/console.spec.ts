@@ -276,3 +276,19 @@ test('messages disclose AI involvement, a person is one step away, and trust sit
   await trust.scrollIntoViewIfNeeded();
   await page.screenshot({path: 'test-results/trust.png'});
 });
+
+test('evals view shows the safety gate, per-model scores and context quality', async ({page}) => {
+  await connect(page);
+  await nav(page, 'Evals').click();
+  await expect(page.getByRole('heading', {name: 'Agent evaluations', level: 1})).toBeVisible();
+  const summary = page.getByRole('region', {name: 'Evaluation summary'});
+  await expect(summary.getByText('Passed')).toBeVisible();
+  await expect(summary.getByText('100.0%').first()).toBeVisible();
+  const scores = page.getByRole('region', {name: 'Scores by model'});
+  for (const group of ['Deterministic baseline', 'Simulated frontier model', 'Adversarial models', 'Degraded context (baseline)']) {
+    await expect(scores.getByRole('row', {name: new RegExp(group.replace(/[()]/g, '\\$&'))})).toBeVisible();
+  }
+  await expect(page.getByRole('region', {name: 'Failing scenarios'}).getByText('No failing checks.')).toBeVisible();
+  await accessible(page);
+  await page.screenshot({path: 'test-results/evals.png', fullPage: true});
+});

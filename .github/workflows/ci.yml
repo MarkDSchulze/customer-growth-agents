@@ -18,7 +18,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: '24.11.0', cache: npm, cache-dependency-path: apps/growth-console/package-lock.json}
       - run: make setup
-      - run: make lint test test-e2e security
+      - run: make lint test test-e2e eval security
+      # The committed scorecard (served at /v2/evals/latest) must match this run.
+      - run: git diff --exit-code evals/results evals/baseline.json
   browser:
     runs-on: ubuntu-latest
     steps:

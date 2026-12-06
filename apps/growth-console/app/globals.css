@@ -283,3 +283,5 @@ main { padding: 28px 32px 0; max-width: 1400px; }
 .message-preview .offer-tag { display: inline-block; font-size: 12px; font-weight: 700; color: var(--green); margin-right: 6px; text-transform: uppercase; letter-spacing: .04em; }
 .message-preview .message-disclosure { border: 1px solid var(--blue); background: var(--blue-bg); border-radius: 6px; padding: 6px 8px; }
 .message-preview .message-disclosure .offer-tag { color: var(--blue); }
+.eval-table td.eval-bad { color: var(--red); font-weight: 700; }
+.eval-table th { white-space: normal; }

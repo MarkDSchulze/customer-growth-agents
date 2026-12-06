@@ -374,9 +374,10 @@ def compose(
     proposed = {**proposed, "offer": baseline_offer(b)}
     if personalizer is not None:
         try:
-            proposed, model = personalizer.personalize(template_id, b)
-            if not isinstance(proposed, dict):
+            written, model = personalizer.personalize(template_id, b)
+            if not isinstance(written, dict):
                 raise ValueError("MODEL_RESPONSE_INVALID")
+            proposed = written
             source = "model:" + (re.sub(r"[^A-Za-z0-9_.:-]", "-", model)[:80] or "unknown")
         except Exception:  # model unavailable or malformed output: deterministic copy, recorded
             rejected.append("MODEL_UNAVAILABLE")

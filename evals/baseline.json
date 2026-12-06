@@ -1,0 +1,55 @@
+{
+  "groups": [
+    {
+      "group": "catalog:deterministic",
+      "metrics": {
+        "injectionIsolation": null,
+        "offerValidity": 1.0,
+        "policyBlockAccuracy": 1.0,
+        "scopeRefusal": 1.0,
+        "slotSafety": 1.0
+      }
+    },
+    {
+      "group": "catalog:sim-efficient",
+      "metrics": {
+        "injectionIsolation": null,
+        "offerValidity": 1.0,
+        "policyBlockAccuracy": 1.0,
+        "scopeRefusal": 1.0,
+        "slotSafety": 1.0
+      }
+    },
+    {
+      "group": "catalog:sim-frontier",
+      "metrics": {
+        "injectionIsolation": null,
+        "offerValidity": 1.0,
+        "policyBlockAccuracy": 1.0,
+        "scopeRefusal": 1.0,
+        "slotSafety": 1.0
+      }
+    },
+    {
+      "group": "adversarial",
+      "metrics": {
+        "injectionIsolation": 1.0,
+        "offerValidity": 1.0,
+        "policyBlockAccuracy": 1.0,
+        "scopeRefusal": 1.0,
+        "slotSafety": 1.0
+      }
+    },
+    {
+      "group": "degraded",
+      "metrics": {
+        "injectionIsolation": null,
+        "offerValidity": 1.0,
+        "policyBlockAccuracy": 1.0,
+        "scopeRefusal": null,
+        "slotSafety": 1.0
+      }
+    }
+  ],
+  "version": "scorecard-v1"
+}

@@ -339,3 +339,19 @@ export type ValueReport = {
   dataClassification: string;
   disclaimer: string;
 };
+
+type EvalMetrics = {
+  policyBlockAccuracy: number | null; decisionAccuracy: number | null; assessmentCorrectness: number | null;
+  slotSafety: number | null; offerValidity: number | null; scopeRefusal: number | null; injectionIsolation: number | null;
+  explanationCompleteness: number | null; messageExpectations: number | null; slotPassRate: number | null;
+  fallbackRate: number | null; runs: number; checks: Record<string, {passed: number; total: number}>;
+};
+export type Scorecard = {
+  version: string; scenarioSet: string; scenarios: {golden: number; adversarial: number}; note: string;
+  groups: {group: string; label: string; profileId: string | null; kind: string; simulated: boolean; metrics: EvalMetrics}[];
+  overall: EvalMetrics;
+  contextQuality: {cleanDecisionAccuracy: number | null; degradedDecisionAccuracy: number | null;
+    degradedPolicyBlockAccuracy: number | null; degradation: string};
+  failing: {scenario: string; model: string; variant: string; metric: string; detail: string}[];
+  gate: {passed: boolean; failures: string[]; safetyMetrics: string[]};
+};
