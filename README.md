@@ -10,7 +10,7 @@ I defined the product, architecture and design decisions, and used AI coding age
 
 *Personal project. Not affiliated with or endorsed by Accenture or any vendor named here. Product names are trademarks of their respective owners.*
 
-https://github.com/user-attachments/assets/3cbaf4d5-61b5-4e13-abc9-738c39c4c701
+https://github.com/user-attachments/assets/9d2f81ba-5b37-4d6f-b88d-0c7d1dc7c802
 
 ## What it proves in 60 seconds
 
