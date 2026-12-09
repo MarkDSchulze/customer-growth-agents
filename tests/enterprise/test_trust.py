@@ -280,3 +280,39 @@ def test_accepted_actions_record_the_handoff(enterprise):
     with unit(enterprise.db, "tenant-demo") as session:
         rows = list(session.scalars(select(Action).where(Action.workflow == result["workflowId"])))
         assert [(r.tool, r.state) for r in rows] == [("create_service_recovery_task", "ACCEPTED")]
+
+
+def test_durable_worker_trusts_only_recorded_person_requests(enterprise):
+    """The stack's worker starts durable workflows only for bound sources; a person-link event
+    is trusted only when the API recorded that exact request for that customer (ADR-021)."""
+    from uuid import uuid4
+
+    from growth.enterprise.contracts import SignalEvent
+    from growth.enterprise.trust import PERSON_SOURCE
+    from growth.enterprise.worker import trusted_person_event
+
+    request_person(enterprise, identity(), "cust-enterprise", "req-worker")
+
+    def event(**values):
+        return SignalEvent.model_validate(
+            {
+                "eventId": uuid4(),
+                "tenantId": "tenant-demo",
+                "region": "us-east-1",
+                "aggregateId": "person-req-worker",
+                "customerRef": "cust-enterprise",
+                "signal": "human_contact_requested",
+                "occurredAt": datetime.now(UTC),
+                "correlationId": uuid4(),
+                "source": PERSON_SOURCE,
+                **values,
+            }
+        )
+
+    assert trusted_person_event(enterprise, event(), "us-east-1")
+    assert not trusted_person_event(enterprise, event(aggregateId="person-forged"), "us-east-1")
+    assert not trusted_person_event(enterprise, event(customerRef="someone-else"), "us-east-1")
+    bound = event(source="console-enterprise-demo")
+    assert not trusted_person_event(enterprise, bound, "us-east-1")
+    assert not trusted_person_event(enterprise, event(signal="cart_abandoned"), "us-east-1")
+    assert not trusted_person_event(enterprise, event(), "eu-west-1")

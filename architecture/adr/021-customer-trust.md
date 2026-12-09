@@ -44,6 +44,7 @@ The demo story F (opted-out customer) now ends with the customer asking for a pe
 - The data-use view can only show what decisions actually used, because it reads the decision records.
 - Harm is measured against the same randomized holdout as lift. With small or immature samples the rates are descriptive only; the evidence level is shown alongside.
 - The disclosure wording is fixed in code. Changing it is a reviewed change, and a template version bump if the wording changes.
+- In durable (Temporal) mode the enterprise worker starts a person-link workflow without a source binding only when the API recorded that exact request (an `escalation_requested` outcome from the person link, same request ID and customer). Forged or mismatched events still need a binding, as with agent-gateway events.
 
 ## Not done
 

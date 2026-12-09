@@ -114,6 +114,31 @@ def trusted_agent_event(core: EnterpriseService, event: SignalEvent, region: str
         )
 
 
+def trusted_person_event(core: EnterpriseService, event: SignalEvent, region: str) -> bool:
+    """Person-link events (ADR-021) are emitted by the API after an authenticated customer
+    request, which first records an escalation outcome under the same request ID. Accept one
+    only when that exact recorded request exists for this customer; anything else needs a
+    binding."""
+    from growth.enterprise.models import Outcome
+    from growth.enterprise.trust import PERSON_SOURCE
+
+    if event.source != PERSON_SOURCE or event.signal != "human_contact_requested":
+        return False
+    if event.region != region or event.region != core.region:
+        return False
+    if not event.aggregateId.startswith("person-"):
+        return False
+    with unit(core.db, event.tenantId) as session:
+        record = session.get(Outcome, (event.tenantId, event.aggregateId))
+        return bool(
+            record
+            and record.kind == "escalation_requested"
+            and record.source == PERSON_SOURCE
+            and record.customer == event.customerRef
+            and record.region == event.region
+        )
+
+
 def bindings(config: Settings) -> dict[str, dict[str, str]]:
     raw = json.loads(config.source_bindings)
     if not isinstance(raw, dict):
@@ -208,7 +233,10 @@ async def event_loop(core: EnterpriseService, config: Settings, client: Client) 
                     raise ValueError("SOURCE_MESSAGE_TOO_LARGE")
                 event = SignalEvent.model_validate_json(raw)
                 binding = source_bindings.get(event.source)
-                if not trusted_agent_event(core, event, config.region) and (
+                trusted = trusted_agent_event(core, event, config.region) or trusted_person_event(
+                    core, event, config.region
+                )
+                if not trusted and (
                     not binding
                     or binding["tenantId"] != event.tenantId
                     or (binding["region"] != event.region or event.region != config.region)
