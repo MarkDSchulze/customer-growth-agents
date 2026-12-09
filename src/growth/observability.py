@@ -24,7 +24,7 @@ def initialize(config: Settings) -> TracerProvider | None:
             resource=Resource.create(
                 {
                     "service.name": "customer-growth",
-                    "service.version": "0.9.0",
+                    "service.version": "1.0.0",
                     "cloud.region": config.region,
                 }
             )

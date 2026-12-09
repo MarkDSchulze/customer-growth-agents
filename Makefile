@@ -4,7 +4,7 @@ npm_config_cache ?= $(CURDIR)/work/npm-cache
 export npm_config_cache
 XDG_CACHE_HOME ?= $(CURDIR)/work/cache
 export XDG_CACHE_HOME
-.PHONY: setup dev local token token-producer mcp mcp-http demo lint test test-e2e test-integration security down contracts
+.PHONY: setup dev local token token-producer mcp mcp-http demo lint test test-e2e test-integration security down contracts eval
 setup:
 	uv sync --frozen --all-extras
 	uv run python scripts/bootstrap.py
@@ -51,6 +51,13 @@ test-e2e:
 
 test-integration:
 	uv run python scripts/verify_stack.py
+
+# Agent evals (ADR-017): golden and adversarial scenarios, scorecard in evals/results, and a
+# gate that fails on any policy-block miss or safety regression. MODELS=live scores the
+# configured real profiles; never run that in CI.
+MODELS ?= simulated
+eval:
+	uv run python -m growth.evals --models $(MODELS)
 
 security:
 	uv run python scripts/scan_secrets.py

@@ -71,6 +71,14 @@ SIGNALS: dict[str, SignalInfo] = {
         "engagement.",
         "outcome": "Retention or repeat purchase after recovery.",
     },
+    "human_contact_requested": {
+        "title": "Customer asked for a person",
+        "stage": "Service and experience management",
+        "origin": "Service",
+        "opportunity": "The customer asked to reach a person instead of automated contact; "
+        "the service team takes over and automated marketing pauses for 72 hours.",
+        "outcome": "The customer is contacted by a person.",
+    },
     "agent_purchase_request": {
         "title": "Agent purchase request",
         "stage": "Purchase and conversion",
@@ -117,6 +125,19 @@ REASONS: dict[str, tuple[str, str]] = {
         "consent",
         "The customer has not given dedicated advertising consent.",
     ),
+    "HUMAN_CONTACT_REQUESTED": (
+        "trust",
+        "The customer asked to reach a person in the last 72 hours, so automated marketing "
+        "contact is paused while the service team follows up.",
+    ),
+    "CUSTOMER_REQUESTED_PERSON": (
+        "trust",
+        "The customer asked to reach a person; a service handoff task routes them to the team.",
+    ),
+    "MESSAGE_DISCLOSURE_MISSING": (
+        "trust",
+        "The message did not carry the approved AI-involvement disclosure, so it was not sent.",
+    ),
     "OPEN_CRITICAL_CASE": (
         "service",
         "An unresolved critical service case suppresses promotional activity; service "
@@ -162,6 +183,28 @@ REASONS: dict[str, tuple[str, str]] = {
     ),
     "TOOL_DENIED": ("governance", "The requested tool is not authorized for this domain."),
     "KILL_SWITCH": ("governance", "A tenant or global kill switch paused execution."),
+    "CONTEXT_SOURCE_STALE": (
+        "governance",
+        "A source this domain depends on is older than its freshness window, so it fails closed.",
+    ),
+    "CONTEXT_FIELD_MISSING": (
+        "governance",
+        "A source this domain depends on is missing from the customer context, so it fails closed.",
+    ),
+    "AGENT_DISABLED": ("governance", "This domain agent is switched off for the tenant."),
+    "AGENT_TOOL_OUT_OF_SCOPE": (
+        "governance",
+        "The tool is outside this agent's registered scope, so the agent may not call it.",
+    ),
+    "AGENT_PURPOSE_OUT_OF_SCOPE": (
+        "governance",
+        "This agent is not registered to act for this purpose.",
+    ),
+    "AGENT_REGION_DENIED": ("governance", "This agent is not allowed to run in this region."),
+    "AGENT_APPROVAL_LIMIT": (
+        "approval",
+        "The order value is above this agent's approval limit, so a person must approve it.",
+    ),
     "POLICY_CHANGED": (
         "governance",
         "The tenant policy version changed after planning; the old plan cannot execute.",
@@ -339,6 +382,35 @@ def reason(code: str | None) -> dict[str, str]:
     return {"code": code or "", "category": category, "explanation": text}
 
 
+def explain_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
+    """The context one domain decided with, in business terms (ADR-020)."""
+    from growth.enterprise.context import glossary
+
+    terms = glossary()["terms"]
+    sources = glossary()["sources"]
+    return {
+        "domain": bundle["domain"],
+        "hash": bundle["hash"],
+        "glossaryVersion": bundle["glossaryVersion"],
+        "blocked": [reason(code) for code in bundle.get("refusals", [])],
+        "fields": [
+            {
+                "name": f["name"],
+                "label": terms[f["term"]]["label"],
+                "definition": terms[f["term"]]["definition"],
+                "value": f["value"],
+                "source": sources[f["source"]]["label"],
+                "system": f["system"],
+                "ageSeconds": f["ageSeconds"],
+                "fresh": f["ageSeconds"] <= f["freshnessSeconds"],
+                "consentBasis": f["consentBasis"],
+                "dataClass": f["dataClass"],
+            }
+            for f in bundle["fields"]
+        ],
+    }
+
+
 def explain(view: dict[str, Any]) -> dict[str, Any]:
     signal = SIGNALS.get(view["signal"])
     decision = view.get("decision") or {}
@@ -391,6 +463,7 @@ def explain(view: dict[str, Any]) -> dict[str, Any]:
         }
         for agent in decision.get("agents", [])
     ]
+    context = [explain_bundle(b) for b in decision.get("contextBundles", [])]
     engaged = sorted({a["domain"] for a in view["actions"]})
     executed = [a for a in actions if a["decision"] == "executed"]
     suppressed = [a for a in actions if a["decision"] == "suppressed"]
@@ -413,6 +486,7 @@ def explain(view: dict[str, Any]) -> dict[str, Any]:
         "headline": headline,
         "domainsEngaged": engaged,
         "assessments": assessments,
+        "context": context,
         "actions": actions,
         "approvalRequired": any(
             a["state"] == "AWAITING_APPROVAL"

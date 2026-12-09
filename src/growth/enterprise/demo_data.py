@@ -243,9 +243,10 @@ STORIES: list[Story] = [
     ),
     Story(
         "F",
-        "Opted-out customer",
+        "Opted-out customer asks for a person",
         "No email consent: Marketing does not contact the customer, while the on-site product "
-        "recommendation remains eligible.",
+        "recommendation remains eligible. She then asks to reach a person: the service team "
+        "gets a handoff task and automated marketing pauses for 72 hours.",
         "priya-raman",
         "Priya Raman",
         "Engaged",
@@ -254,7 +255,13 @@ STORIES: list[Story] = [
             {
                 "signal": "cart_abandoned",
                 "context": {"emailConsent": False, "products": products("sku-ridge-runner-9")},
-            }
+                # Decided and executed before she asks for a person, in every execution mode.
+                "settle": True,
+            },
+            {
+                "signal": "human_contact_requested",
+                "context": {"emailConsent": False, "products": products("sku-ridge-runner-9")},
+            },
         ],
         ("cart_recovery",),
         cart=("sku-ridge-runner-9",),

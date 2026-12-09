@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import type {Api, Workspace} from '../lib/api';
-import type {Journey} from '../lib/types';
+import type {DataUse, Journey} from '../lib/types';
 import {label, money, time} from '../lib/format';
 import {DomainChip, Empty, Panel, StateBadge} from './ui';
 import {nameOf} from '../lib/people';
@@ -10,6 +10,7 @@ export function Customers({data, api, customer, setCustomer, open, onError}: {
   onError: (message: string) => void;
 }) {
   const [journey, setJourney] = useState<Journey | null>(null);
+  const [use, setUse] = useState<DataUse | null>(null);
   const known = Array.from(new Set(data.workflows.map(w => w.customerRef)))
     .filter(ref => !ref.startsWith('cohort-') || ref === customer)
     .sort((a, b) => nameOf(data, a).localeCompare(nameOf(data, b)));
@@ -20,6 +21,9 @@ export function Customers({data, api, customer, setCustomer, open, onError}: {
     api<Journey>(`v2/customers/${encodeURIComponent(active)}/journey`)
       .then(value => { if (live) setJourney(value); })
       .catch(e => { if (live) onError(e instanceof Error ? e.message : 'JOURNEY_FAILED'); });
+    api<DataUse>(`v2/customers/${encodeURIComponent(active)}/data-use`)
+      .then(value => { if (live) setUse(value); })
+      .catch(e => { if (live) onError(e instanceof Error ? e.message : 'DATA_USE_FAILED'); });
     return () => { live = false; };
   }, [api, active, onError, data.updated]);
   return <>
@@ -52,5 +56,15 @@ export function Customers({data, api, customer, setCustomer, open, onError}: {
           : <Empty>Not assigned yet.</Empty>}
       </Panel>
     </div>}
+    {use && use.customerRef === active && <Panel title="Data used" subtitle="What decisions about this customer used, where it came from and on what basis, as the customer would read it.">
+      {use.fieldsUsed.length ? <table className="responsive"><thead><tr><th scope="col">Data</th><th scope="col">In plain language</th><th scope="col">Source system</th><th scope="col">Used by</th></tr></thead>
+        <tbody>{use.fieldsUsed.map(f => <tr key={f.field}>
+          <td data-label="Data"><strong>{f.label}</strong><div className="hint">{f.meaning}</div></td>
+          <td data-label="In plain language">{f.plain}</td>
+          <td data-label="Source system"><code>{f.system}</code></td>
+          <td data-label="Used by"><span className="chips">{f.usedBy.map(d => <DomainChip key={d} name={d}/>)}</span></td></tr>)}</tbody></table>
+        : <Empty>No decisions about this customer yet.</Empty>}
+      <p className="hint">{use.notUsed} {use.decisions.length} decision(s) covered.</p>
+    </Panel>}
   </>;
 }

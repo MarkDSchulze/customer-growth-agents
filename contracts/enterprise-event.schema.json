@@ -56,7 +56,8 @@
         "service_risk",
         "case_resolved",
         "order_fulfilled",
-        "agent_purchase_request"
+        "agent_purchase_request",
+        "human_contact_requested"
       ],
       "title": "Signal",
       "type": "string"

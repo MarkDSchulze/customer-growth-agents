@@ -36,6 +36,8 @@ Signal = Literal[
     "case_resolved",
     "order_fulfilled",
     "agent_purchase_request",
+    # The customer asked to reach a person (ADR-021).
+    "human_contact_requested",
 ]
 SIGNAL_PURPOSE: dict[str, Purpose] = {
     "cart_abandoned": "cart_recovery",
@@ -48,6 +50,7 @@ SIGNAL_PURPOSE: dict[str, Purpose] = {
     "order_fulfilled": "commerce_personalization",
     # A customer's own AI agent asks to buy (ADR-015). Must be explicitly allowed per tenant.
     "agent_purchase_request": "agent_commerce",
+    "human_contact_requested": "service_recovery",
 }
 # Purposes a tenant gets by default; agent commerce is opt-in (ADR-015).
 DEFAULT_PURPOSES: list[Purpose] = [
@@ -70,6 +73,51 @@ def approval_defaults() -> list[Domain]:
 def approval_tool_defaults() -> list[Tool]:
     # Paid media audience activation always waits for a person, whatever the domain policy.
     return ["activate_approved_audience"]
+
+
+# Agent identity and least privilege (ADR-019). Data classes group the minimized facts an agent
+# or model may read; contact data (addresses, phone numbers) is its own class.
+DataClass = Literal["consent", "service", "order", "commercial", "behavioral", "contact"]
+DATA_CLASSES: tuple[DataClass, ...] = (
+    "consent",
+    "service",
+    "order",
+    "commercial",
+    "behavioral",
+    "contact",
+)
+
+
+class AgentIdentity(DTO):
+    """Who an agent or model is, who owns it, and the most it may do (ADR-019).
+
+    Scope is defined in code and reviewed like any other change. Tenants can only narrow it.
+    """
+
+    agentId: Ref
+    kind: Literal["domain_agent", "model"]
+    domain: Domain | None = None
+    label: str = Field(min_length=1, max_length=80)
+    owner: str = Field(min_length=1, max_length=80)
+    tools: list[Tool]
+    purposes: list[Purpose]
+    dataClasses: list[DataClass]
+    regions: list[Region]
+    # The largest order value this agent may commit without a person; above it, approval.
+    approvalLimit: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    enabled: bool = True
+    version: Ref
+
+
+class AgentOverride(DTO):
+    """A tenant's narrowing of an agent's code-defined scope. It can never widen it."""
+
+    enabled: bool | None = None
+    approvalLimit: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    tools: list[Tool] | None = None
+    purposes: list[Purpose] | None = None
+    dataClasses: list[DataClass] | None = None
+    regions: list[Region] | None = None
 
 
 OfferAudience = Literal["any", "hesitant", "engaged", "business"]
@@ -136,6 +184,20 @@ class TenantConfig(DTO):
     returnPolicy: str = Field(
         default="Unused items can be returned within 30 days for a refund.", max_length=200
     )
+    # Per-agent narrowing (ADR-019): disable an agent or model, or reduce its tools, purposes,
+    # data classes, regions or approval limit. Changes are audited.
+    agentOverrides: dict[Ref, AgentOverride] = Field(default_factory=dict, max_length=100)
+    # Unit economics (ADR-018): what handling one action of each domain manually costs, set by
+    # the tenant from its own operating data. Defaults are illustrative synthetic assumptions.
+    humanHandlingCost: dict[Domain, Decimal] = Field(
+        default_factory=lambda: {  # type: ignore[arg-type]
+            "Marketing": Decimal("2.50"),
+            "Sales": Decimal("18.00"),
+            "Commerce": Decimal("3.00"),
+            "Service": Decimal("9.00"),
+        }
+    )
+    humanHandlingCurrency: Currency = "USD"
 
     @model_validator(mode="before")
     @classmethod
@@ -173,6 +235,10 @@ class TenantConfig(DTO):
             total = Decimal(str(quote["total"] if isinstance(quote, dict) else quote.total))
             if total > self.agentCheckoutApprovalAbove:
                 return True
+            from growth.enterprise.agents_registry import domain_agent
+
+            if total > domain_agent(self, domain).approvalLimit:
+                return True
             message = {
                 "offerId": quote.get("offerId") if isinstance(quote, dict) else quote.offerId
             }
@@ -203,6 +269,51 @@ class Product(DTO):
     currency: Currency = "USD"
 
 
+# Context engineering (ADR-020): where each part of the customer context came from.
+ContextSource = Literal["identity", "consent", "crm", "service", "order", "catalog"]
+ConsentBasis = Literal["consent", "contract", "legitimate_interest", "not_applicable"]
+
+
+class SourceStamp(DTO):
+    """Provenance of one context source: the system of record and when it last confirmed it."""
+
+    system: Ref
+    observedAt: datetime
+    consentBasis: ConsentBasis
+
+    @model_validator(mode="after")
+    def timezone(self) -> "SourceStamp":
+        if self.observedAt.tzinfo is None:
+            raise ValueError("observedAt requires timezone")
+        return self
+
+
+class ContextField(DTO):
+    name: Ref
+    value: bool | int
+    term: Ref
+    dataClass: Ref
+    source: ContextSource
+    system: Ref
+    ageSeconds: int = Field(ge=0)
+    freshnessSeconds: int = Field(ge=1)
+    consentBasis: ConsentBasis
+
+
+class ContextBundle(DTO):
+    """The typed, minimized context one domain decided with (ADR-020)."""
+
+    domain: Domain
+    glossaryVersion: Ref
+    fields: list[ContextField]
+    sources: list[ContextSource]
+    refusals: list[Ref] = Field(default_factory=list)
+    hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    def facts(self) -> dict[str, bool | int]:
+        return {f.name: f.value for f in self.fields}
+
+
 class CustomerContext(DTO):
     customerRef: Ref
     region: Region
@@ -227,6 +338,11 @@ class CustomerContext(DTO):
     serviceRecovered: bool = False
     sourceAvailable: bool = True
     audienceRef: Literal["approved-growth-audience-v1"] = "approved-growth-audience-v1"
+    # Per-source provenance (ADR-020). When absent, every source is taken as observed at
+    # observedAt by the context resolver, as before.
+    provenance: dict[ContextSource, SourceStamp] | None = None
+    # The customer asked for a person in the last 72 hours (ADR-021): no AI-written contact.
+    humanContactRequested: bool = False
 
     @model_validator(mode="after")
     def timezone(self) -> "CustomerContext":
@@ -297,6 +413,9 @@ class PersonalizedMessage(DTO):
     offerId: Ref | None = None
     offerText: str | None = Field(default=None, max_length=160)
     offerArm: Literal["offer", "holdout"] | None = None
+    # Disclosure (ADR-021): how AI was involved, and the fixed template line that says so.
+    aiInvolvement: Literal["ai_assisted", "automated", "human"] | None = None
+    disclosure: str | None = Field(default=None, max_length=200)
 
 
 AgentPlatform = Literal["ucp", "acp", "a2a", "mcp", "direct"]
@@ -391,6 +510,8 @@ class Decision(DTO):
     contextHash: str
     identityVersion: Ref = "synthetic-v1"
     candidates: list[Candidate]
+    # The context bundle each domain decided with (ADR-020); absent on older decisions.
+    contextBundles: list[ContextBundle] = Field(default_factory=list)
     agents: list[dict[str, Any]]
 
 
@@ -453,8 +574,17 @@ class IdentityBinding(DTO):
 
 
 OutcomeKind = Literal[
-    "order_placed", "lead_converted", "audience_converted", "case_resolved", "retention_renewed"
+    "order_placed",
+    "lead_converted",
+    "audience_converted",
+    "case_resolved",
+    "retention_renewed",
+    # Trust measures (ADR-021): the customer asked for a person, complained or opted out.
+    "escalation_requested",
+    "complaint",
+    "opt_out",
 ]
+TRUST_OUTCOMES: tuple[str, ...] = ("escalation_requested", "complaint", "opt_out")
 # Outcomes that count as conversion for each experiment purpose.
 PURPOSE_OUTCOMES: dict[str, set[str]] = {
     "cart_recovery": {"order_placed"},

@@ -30,7 +30,11 @@ def create_service(config: Settings) -> EnterpriseService:
     from growth.enterprise.model_registry import ModelRegistry
 
     service.models = ModelRegistry(
-        service.gateway, config.model_profiles.get_secret_value(), config.region
+        service.gateway,
+        config.model_profiles.get_secret_value(),
+        config.region,
+        # Simulated profiles (synthetic prices) exist only in the development runtime.
+        simulated=config.runtime_mode == "development",
     )
 
     from growth.connectors.advertising import AdReportingRegistry

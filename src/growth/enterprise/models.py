@@ -183,7 +183,8 @@ class Outcome(Base):
         Index("enterprise_outcome_customer", "tenant", "customer", "occurred"),
         CheckConstraint(
             "kind IN ('order_placed','lead_converted','audience_converted','case_resolved',"
-            "'retention_renewed')"
+            "'retention_renewed','escalation_requested','complaint','opt_out')",
+            name="enterprise_outcome_kind_check",
         ),
         CheckConstraint("amount_minor IS NULL OR amount_minor >= 0"),
     )
@@ -232,4 +233,32 @@ class AgentRequestRecord(Base):
     status: Mapped[str] = mapped_column(String(16))
     reasons: Mapped[list[str]] = mapped_column(JSON)
     workflow: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ModelUsage(Base):
+    """One metered model call (ADR-018): tokens, latency and cost. Never prompts or outputs."""
+
+    __tablename__ = "enterprise_model_usage"
+    __table_args__ = (
+        Index("enterprise_model_usage_created", "tenant", "created"),
+        CheckConstraint("use IN ('reasoning','content')"),
+        CheckConstraint("token_source IN ('reported','estimated')"),
+        CheckConstraint("input_tokens >= 0 AND output_tokens >= 0 AND latency_ms >= 0"),
+    )
+    tenant: Mapped[str] = mapped_column(String(96), primary_key=True)
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    workflow: Mapped[str] = mapped_column(String(64))
+    purpose: Mapped[str] = mapped_column(String(32))
+    agent: Mapped[str] = mapped_column(String(96))
+    profile: Mapped[str] = mapped_column(String(96))
+    use: Mapped[str] = mapped_column(String(16))
+    input_tokens: Mapped[int] = mapped_column(Integer)
+    output_tokens: Mapped[int] = mapped_column(Integer)
+    token_source: Mapped[str] = mapped_column(String(16))
+    latency_ms: Mapped[int] = mapped_column(Integer)
+    # Cost in millionths of the currency unit; NULL when the profile declares no price.
+    cost_micros: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    currency: Mapped[str] = mapped_column(String(3))
+    fallback: Mapped[bool] = mapped_column(Boolean, default=False)
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

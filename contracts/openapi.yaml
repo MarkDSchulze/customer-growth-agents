@@ -125,6 +125,79 @@ components:
       - verification
       title: AgentMandate
       type: object
+    AgentOverride:
+      additionalProperties: false
+      description: A tenant's narrowing of an agent's code-defined scope. It can never
+        widen it.
+      properties:
+        approvalLimit:
+          anyOf:
+          - minimum: 0.0
+            type: number
+          - type: string
+          - type: 'null'
+          title: Approvallimit
+        dataClasses:
+          anyOf:
+          - items:
+              enum:
+              - consent
+              - service
+              - order
+              - commercial
+              - behavioral
+              - contact
+              type: string
+            type: array
+          - type: 'null'
+          title: Dataclasses
+        enabled:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Enabled
+        purposes:
+          anyOf:
+          - items:
+              enum:
+              - cart_recovery
+              - lead_qualification
+              - audience_activation
+              - commerce_personalization
+              - service_recovery
+              - agent_commerce
+              type: string
+            type: array
+          - type: 'null'
+          title: Purposes
+        regions:
+          anyOf:
+          - items:
+              enum:
+              - us-east-1
+              - eu-west-1
+              - ap-southeast-2
+              type: string
+            type: array
+          - type: 'null'
+          title: Regions
+        tools:
+          anyOf:
+          - items:
+              enum:
+              - trigger_approved_journey
+              - create_seller_task
+              - activate_approved_audience
+              - publish_product_recommendation
+              - create_service_recovery_task
+              - issue_agent_quote
+              - create_agent_checkout
+              type: string
+            type: array
+          - type: 'null'
+          title: Tools
+      title: AgentOverride
+      type: object
     AgentPurchaseRequest:
       additionalProperties: false
       properties:
@@ -292,6 +365,10 @@ components:
           default: false
           title: Fulfillmentdelayed
           type: boolean
+        humanContactRequested:
+          default: false
+          title: Humancontactrequested
+          type: boolean
         identityKnown:
           default: true
           title: Identityknown
@@ -325,6 +402,21 @@ components:
           maxItems: 50
           title: Products
           type: array
+        provenance:
+          anyOf:
+          - additionalProperties:
+              $ref: '#/components/schemas/SourceStamp'
+            propertyNames:
+              enum:
+              - identity
+              - consent
+              - crm
+              - service
+              - order
+              - catalog
+            type: object
+          - type: 'null'
+          title: Provenance
         purposeAllowed:
           items:
             enum:
@@ -693,6 +785,9 @@ components:
           - audience_converted
           - case_resolved
           - retention_renewed
+          - escalation_requested
+          - complaint
+          - opt_out
           title: Outcome
           type: string
         outcomeId:
@@ -837,6 +932,7 @@ components:
           - case_resolved
           - order_fulfilled
           - agent_purchase_request
+          - human_contact_requested
           title: Signal
           type: string
         source:
@@ -912,6 +1008,33 @@ components:
       - cartId
       title: Snapshot
       type: object
+    SourceStamp:
+      additionalProperties: false
+      description: 'Provenance of one context source: the system of record and when
+        it last confirmed it.'
+      properties:
+        consentBasis:
+          enum:
+          - consent
+          - contract
+          - legitimate_interest
+          - not_applicable
+          title: Consentbasis
+          type: string
+        observedAt:
+          format: date-time
+          title: Observedat
+          type: string
+        system:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: System
+          type: string
+      required:
+      - system
+      - observedAt
+      - consentBasis
+      title: SourceStamp
+      type: object
     TenantConfig:
       additionalProperties: false
       properties:
@@ -946,6 +1069,13 @@ components:
           maxItems: 500
           title: Agentids
           type: array
+        agentOverrides:
+          maxProperties: 100
+          patternProperties:
+            ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$:
+              $ref: '#/components/schemas/AgentOverride'
+          title: Agentoverrides
+          type: object
         agentPlatforms:
           items:
             enum:
@@ -1011,6 +1141,24 @@ components:
           minimum: 0.0
           title: Holdoutfraction
           type: number
+        humanHandlingCost:
+          additionalProperties:
+            anyOf:
+            - type: number
+            - type: string
+          propertyNames:
+            enum:
+            - Marketing
+            - Sales
+            - Commerce
+            - Service
+          title: Humanhandlingcost
+          type: object
+        humanHandlingCurrency:
+          default: USD
+          pattern: ^[A-Z]{3}$
+          title: Humanhandlingcurrency
+          type: string
         maxPending:
           default: 1000
           maximum: 100000.0
@@ -1127,7 +1275,7 @@ components:
       type: http
 info:
   title: Customer Growth Agents
-  version: 2.4.0
+  version: 2.9.0
 openapi: 3.1.0
 paths:
   /healthz:
@@ -1848,8 +1996,7 @@ paths:
           content:
             application/json:
               schema:
-                additionalProperties:
-                  type: string
+                additionalProperties: true
                 title: Response Agent Mandate Revoke V2 Agent Mandates  Mandate Id  Revoke
                   Post
                 type: object
@@ -1950,6 +2097,64 @@ paths:
       summary: Agent Request Status
       tags:
       - Enterprise orchestration
+  /v2/agents:
+    get:
+      description: 'Agent identities (ADR-019): owner, scope, kill switch and recent
+        attributable actions.'
+      operationId: agents_v2_agents_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Agents V2 Agents Get
+                type: object
+          description: Successful Response
+      security:
+      - HTTPBearer: []
+      summary: Agents
+      tags:
+      - Enterprise orchestration
+  /v2/agents/{agent_id}:
+    put:
+      description: Tenant admin narrows an agent's scope or disables it. Widening
+        is refused (422).
+      operationId: override_agent_v2_agents__agent_id__put
+      parameters:
+      - in: path
+        name: agent_id
+        required: true
+        schema:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Agent Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentOverride'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Override Agent V2 Agents  Agent Id  Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Override Agent
+      tags:
+      - Enterprise orchestration
   /v2/audit/export:
     get:
       operationId: audit_v2_audit_export_get
@@ -2018,6 +2223,83 @@ paths:
       summary: Connector Catalog
       tags:
       - Enterprise orchestration
+  /v2/customers/{customer}/data-use:
+    get:
+      description: What was used to decide about this customer, in plain language
+        (ADR-021).
+      operationId: customer_data_use_v2_customers__customer__data_use_get
+      parameters:
+      - in: path
+        name: customer
+        required: true
+        schema:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Customer
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Customer Data Use V2 Customers  Customer  Data Use
+                  Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Customer Data Use
+      tags:
+      - Enterprise orchestration
+  /v2/customers/{customer}/human-contact:
+    post:
+      description: 'The customer asked to reach a person (ADR-021): a service handoff
+        task, and
+
+        automated marketing contact paused for 72 hours. Idempotent per request ID.'
+      operationId: human_contact_v2_customers__customer__human_contact_post
+      parameters:
+      - in: path
+        name: customer
+        required: true
+        schema:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Customer
+          type: string
+      - in: query
+        name: request
+        required: true
+        schema:
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$
+          title: Request
+          type: string
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Human Contact V2 Customers  Customer  Human Contact
+                  Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Human Contact
+      tags:
+      - Enterprise orchestration
   /v2/customers/{customer}/journey:
     get:
       operationId: customer_journey_v2_customers__customer__journey_get
@@ -2049,6 +2331,24 @@ paths:
       summary: Customer Journey
       tags:
       - Enterprise orchestration
+  /v2/evals/latest:
+    get:
+      description: The committed agent-evaluation scorecard (ADR-017), read-only.
+      operationId: evals_latest_v2_evals_latest_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Evals Latest V2 Evals Latest Get
+                type: object
+          description: Successful Response
+      security:
+      - HTTPBearer: []
+      summary: Evals Latest
+      tags:
+      - Enterprise orchestration
   /v2/events:
     post:
       operationId: ingest_v2_events_post
@@ -2076,6 +2376,25 @@ paths:
       security:
       - HTTPBearer: []
       summary: Ingest
+      tags:
+      - Enterprise orchestration
+  /v2/glossary:
+    get:
+      description: 'Business glossary (ADR-020): the meaning, source and freshness
+        of each context fact.'
+      operationId: glossary_v2_glossary_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Glossary V2 Glossary Get
+                type: object
+          description: Successful Response
+      security:
+      - HTTPBearer: []
+      summary: Glossary
       tags:
       - Enterprise orchestration
   /v2/identity-bindings:
@@ -2354,6 +2673,25 @@ paths:
       security:
       - HTTPBearer: []
       summary: Provision
+      tags:
+      - Enterprise orchestration
+  /v2/value:
+    get:
+      description: 'AI unit economics (ADR-018): metered cost, and value only from
+        randomized holdouts.'
+      operationId: value_v2_value_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Value V2 Value Get
+                type: object
+          description: Successful Response
+      security:
+      - HTTPBearer: []
+      summary: Value
       tags:
       - Enterprise orchestration
   /v2/webhooks/shopify/orders:

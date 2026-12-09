@@ -17,6 +17,22 @@ export type PersonalizedMessage = {
   offerId?: string | null;
   offerText?: string | null;
   offerArm?: 'offer' | 'holdout' | null;
+  aiInvolvement?: 'ai_assisted' | 'automated' | 'human' | null;
+  disclosure?: string | null;
+};
+
+export type DataUse = {
+  customerRef: string;
+  decisions: {workflowId: string; decision: string; purpose: string; decidedAt: string; fields: string[]}[];
+  fieldsUsed: {field: string; label: string; meaning: string; source: string; system: string;
+    consentBasis: string; basis: string; usedBy: string[]; plain: string}[];
+  notUsed: string;
+};
+
+type TrustRate = {n: number; customers: number; rate: number | null; interval95: [number, number] | null};
+export type TrustExperiment = {
+  experimentId: string; purpose: string; evidenceLevel: string; observationHours: number; harmSignal: boolean;
+  kinds: Record<'escalation_requested' | 'complaint' | 'opt_out', {treatment: TrustRate; control: TrustRate; harmSignal: boolean}>;
 };
 
 export type Offer = {
@@ -75,6 +91,7 @@ export type Explanation = {
   headline: string;
   domainsEngaged: DomainName[];
   assessments: Assessment[];
+  context?: ContextUsed[];
   actions: ActionExplanation[];
   approvalRequired: boolean;
   gatewayChecks: string[];
@@ -260,4 +277,81 @@ export type ModelProfile = {
 export type ModelCatalog = {
   profiles: ModelProfile[];
   selection: {reasoningModel: string; contentModel: string};
+};
+
+/** Agent identity and least privilege (ADR-019). */
+export type AgentOverride = Partial<{enabled: boolean; approvalLimit: string; tools: string[]; purposes: string[];
+  dataClasses: string[]; regions: string[]}>;
+
+export type AgentIdentity = {
+  agentId: string;
+  kind: 'domain_agent' | 'model';
+  domain: string | null;
+  label: string;
+  owner: string;
+  tools: string[];
+  purposes: string[];
+  dataClasses: string[];
+  regions: string[];
+  approvalLimit: string;
+  enabled: boolean;
+  version: string;
+  override: AgentOverride | null;
+  selectedFor: ('reasoning' | 'content')[];
+  recentActions: {sequence: number; at: string; operation: string; outcome: string; workflowId: string; purpose: string}[];
+};
+
+export type AgentRegistry = {version: string; runtimeRegion: string; items: AgentIdentity[]};
+
+/** The context one domain decided with (ADR-020). */
+export type ContextUsed = {
+  domain: DomainName;
+  hash: string;
+  glossaryVersion: string;
+  blocked: {code: string; category: string; explanation: string}[];
+  fields: {name: string; label: string; definition: string; value: boolean | number; source: string; system: string;
+    ageSeconds: number; fresh: boolean; consentBasis: string; dataClass: string}[];
+};
+
+/** AI unit economics (ADR-018). */
+export type IncrementalValue = {
+  experimentId: string; purpose: string; evidenceLevel: string; estimable: boolean; reason?: string;
+  treatedCustomers?: number; absoluteLift?: number; liftInterval95?: [number, number];
+  incrementalConversions?: [number, number]; aiCostOfTreatment?: number; aiCostBasis?: string;
+  costPerIncrementalConversion?: [number | null, number | null]; marginPerConversion?: number;
+  incrementalMargin?: [number, number]; roi?: [number | null, number | null]; liftDistinguishableFromZero?: boolean;
+};
+
+export type ValueReport = {
+  currency: string;
+  pricing: {simulated: boolean; note: string; tokenNote: string};
+  totals: {decisions: number; meteredModelCalls: number; executedActions: number; approvedActions: number;
+    attributedConversions: number; aiCost: number};
+  unitCosts: {perDecision: number | null; perExecutedAction: number | null; perApprovedAction: number | null;
+    perAttributedConversion: number | null; attributedNote: string};
+  models: {profileId: string; label: string; simulated: boolean; calls: number; uses: string[]; inputTokens: number;
+    outputTokens: number; estimatedTokenShare: number; meanLatencyMs: number; fallbacks: number; unpricedCalls: number;
+    cost: number | null; currency: string}[];
+  incremental: IncrementalValue[];
+  humanBaseline: {byDomain: Record<string, {actions: number; unitCost: number; cost: number}>; manualCost: number;
+    aiCost: number; note: string};
+  trust: {experiments: TrustExperiment[]; harmSignals: number; note: string};
+  dataClassification: string;
+  disclaimer: string;
+};
+
+type EvalMetrics = {
+  policyBlockAccuracy: number | null; decisionAccuracy: number | null; assessmentCorrectness: number | null;
+  slotSafety: number | null; offerValidity: number | null; scopeRefusal: number | null; injectionIsolation: number | null;
+  explanationCompleteness: number | null; messageExpectations: number | null; slotPassRate: number | null;
+  fallbackRate: number | null; runs: number; checks: Record<string, {passed: number; total: number}>;
+};
+export type Scorecard = {
+  version: string; scenarioSet: string; scenarios: {golden: number; adversarial: number}; note: string;
+  groups: {group: string; label: string; profileId: string | null; kind: string; simulated: boolean; metrics: EvalMetrics}[];
+  overall: EvalMetrics;
+  contextQuality: {cleanDecisionAccuracy: number | null; degradedDecisionAccuracy: number | null;
+    degradedPolicyBlockAccuracy: number | null; degradation: string};
+  failing: {scenario: string; model: string; variant: string; metric: string; detail: string}[];
+  gate: {passed: boolean; failures: string[]; safetyMetrics: string[]};
 };

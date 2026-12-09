@@ -72,7 +72,7 @@ def build_server(
         "growth-os-agent-commerce",
         title="Growth OS agent commerce",
         instructions=INSTRUCTIONS,
-        version="0.10.0",
+        version="1.0.0",
         token_verifier=token_verifier,
         auth=auth,
     )

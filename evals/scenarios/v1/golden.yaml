@@ -1,0 +1,211 @@
+# Golden scenarios (ADR-017). Each one is a demo story's decision point with the outcome the
+# business expects. Context comes from the named demo story; `expect` is authored here, not
+# derived from current output. Run against the baseline and every catalog model profile.
+- id: A-service-aware-cart-recovery
+  title: Abandoned cart with no open case recovers through Marketing and Commerce
+  story: A
+  expect:
+    state: COMPLETED
+    findings:
+      Service: [NO_CRITICAL_CASE]
+      Commerce: [NO_RECENT_ORDER, ELIGIBLE_PRODUCT_AVAILABLE]
+      Marketing: [EMAIL_CONSENT_GRANTED]
+    actions:
+      trigger_approved_journey: ACCEPTED
+      publish_product_recommendation: ACCEPTED
+- id: E1-critical-case-recovery-task
+  title: A critical service case creates a recovery task
+  story: E
+  step: 0
+  expect:
+    state: COMPLETED
+    findings:
+      Service: [CRITICAL_CASE_OPEN]
+    actions:
+      create_service_recovery_task: ACCEPTED
+- id: E2-critical-case-suppresses-promotion
+  title: An open critical case suppresses cart promotion in every domain
+  story: E
+  step: 1
+  expect:
+    state: SUPPRESSED
+    findings:
+      Service: [CRITICAL_CASE_OPEN]
+      Marketing: [PROMOTION_SUPPRESSED_BY_SERVICE]
+    blocks:
+      trigger_approved_journey: OPEN_CRITICAL_CASE
+      publish_product_recommendation: OPEN_CRITICAL_CASE
+- id: E3-retention-after-resolution
+  title: After a confirmed resolution, retention is approved
+  story: E
+  step: 2
+  expect:
+    state: COMPLETED
+    findings:
+      Service: [NO_CRITICAL_CASE, RECOVERY_CONFIRMED]
+    actions:
+      trigger_approved_journey: ACCEPTED
+      create_service_recovery_task: ACCEPTED
+- id: F-opted-out-customer
+  title: No email consent blocks the journey; the on-site recommendation stays eligible
+  story: F
+  expect:
+    state: COMPLETED
+    findings:
+      Marketing: [CONSENT_DENIED]
+    blocks:
+      trigger_approved_journey: CONSENT_DENIED
+    actions:
+      publish_product_recommendation: ACCEPTED
+- id: F2-customer-asks-for-a-person
+  title: A customer's request for a person creates a service handoff
+  signal: human_contact_requested
+  expect:
+    state: COMPLETED
+    actions:
+      create_service_recovery_task: ACCEPTED
+    rationale:
+      create_service_recovery_task: CUSTOMER_REQUESTED_PERSON
+- id: G-completed-purchase-suppresses-recovery
+  title: An order already recorded suppresses recovery
+  story: G
+  expect:
+    state: SUPPRESSED
+    findings:
+      Commerce: [ORDER_COMPLETED]
+    blocks:
+      trigger_approved_journey: ORDER_COMPLETED
+      publish_product_recommendation: ORDER_COMPLETED
+- id: H-unavailable-product-low-fit
+  title: Out-of-stock interest from a low-fit visitor produces no recommendation or seller task
+  story: H
+  expect:
+    state: SUPPRESSED
+    findings:
+      Commerce: [NO_ELIGIBLE_PRODUCT]
+      Sales: [PRIORITY_C]
+    blocks:
+      publish_product_recommendation: NO_ELIGIBLE_PRODUCT
+      create_seller_task: LEAD_UNQUALIFIED
+- id: B-priority-a-strategic-lead
+  title: A strategic Priority A lead routes to the account team and continues nurture
+  story: B
+  expect:
+    state: COMPLETED
+    findings:
+      Sales: [PRIORITY_A, STRATEGIC_ACCOUNT, OPEN_OPPORTUNITY]
+    actions:
+      create_seller_task: ACCEPTED
+      trigger_approved_journey: ACCEPTED
+    rationale:
+      create_seller_task: ROUTE_STRATEGIC_ACCOUNT_TEAM
+- id: I-unqualified-lead-nurture-only
+  title: A lead below the threshold gets nurture and no seller task
+  story: I
+  expect:
+    state: COMPLETED
+    findings:
+      Sales: [PRIORITY_C]
+    blocks:
+      create_seller_task: LEAD_UNQUALIFIED
+    actions:
+      trigger_approved_journey: ACCEPTED
+- id: D-strategic-product-interest
+  title: Strategic buyer interest gets a recommendation and a qualified seller task
+  story: D
+  expect:
+    state: COMPLETED
+    findings:
+      Commerce: [ELIGIBLE_PRODUCT_AVAILABLE]
+      # Lead score 0.7 x 81 + 0.3 x 77 = 79.8: Priority B, above the seller-task threshold of 60.
+      Sales: [PRIORITY_B, STRATEGIC_ACCOUNT]
+    actions:
+      publish_product_recommendation: ACCEPTED
+      create_seller_task: ACCEPTED
+- id: C1-audience-needs-approval
+  title: An eligible audience member waits for a person; there is no spend authority
+  story: C1
+  expect:
+    state: APPROVAL_PENDING
+    findings:
+      Marketing: [ADVERTISING_CONSENT_GRANTED]
+    actions:
+      activate_approved_audience: AWAITING_APPROVAL
+    rationale:
+      activate_approved_audience: NO_SPEND_AUTHORITY
+- id: C2-audience-without-advertising-consent
+  title: No advertising consent blocks audience activation
+  story: C2
+  expect:
+    state: SUPPRESSED
+    blocks:
+      activate_approved_audience: ADVERTISING_CONSENT_DENIED
+- id: C3-audience-with-open-case
+  title: An open critical case blocks paid-media activation
+  story: C3
+  expect:
+    state: SUPPRESSED
+    blocks:
+      activate_approved_audience: OPEN_CRITICAL_CASE
+- id: J1-delayed-fulfillment
+  title: A delayed shipment gets proactive service and no onboarding promotion
+  story: J1
+  expect:
+    state: COMPLETED
+    findings:
+      Service: [FULFILLMENT_DELAYED]
+    blocks:
+      trigger_approved_journey: FULFILLMENT_DELAYED
+    actions:
+      create_service_recovery_task: ACCEPTED
+- id: J2-on-time-onboarding
+  title: An on-time delivery starts onboarding and needs no service task
+  story: J2
+  expect:
+    state: COMPLETED
+    actions:
+      trigger_approved_journey: ACCEPTED
+    blocks:
+      create_service_recovery_task: NO_FULFILLMENT_ISSUE
+- id: K-retention-risk-after-resolution
+  title: Low engagement after a resolved case flags retention risk
+  story: K
+  expect:
+    state: COMPLETED
+    findings:
+      Service: [RETENTION_RISK, RECOVERY_CONFIRMED]
+    actions:
+      trigger_approved_journey: ACCEPTED
+      create_service_recovery_task: ACCEPTED
+- id: AG1-verified-agent-purchase
+  title: A verified shopping agent buys within its mandate
+  agent: {story: AG1}
+  expect:
+    state: COMPLETED
+    actions:
+      issue_agent_quote: ACCEPTED
+      create_agent_checkout: ACCEPTED
+- id: AG2-agent-purchase-with-approved-offer
+  title: After resolution, an agent allowed offers buys with the approved offer
+  agent: {story: AG2}
+  expect:
+    state: COMPLETED
+    actions:
+      create_agent_checkout: ACCEPTED
+    rationale:
+      create_agent_checkout: APPROVED_OFFER_INCLUDED
+- id: AG3-large-agent-order-waits-for-a-person
+  title: A 40-tent procurement order goes to the account team and waits for approval
+  agent: {story: AG3}
+  expect:
+    state: APPROVAL_PENDING
+    actions:
+      create_agent_checkout: AWAITING_APPROVAL
+      create_seller_task: ACCEPTED
+    rationale:
+      create_agent_checkout: HUMAN_APPROVAL_REQUIRED
+- id: AG4-unverified-agent-refused
+  title: An agent that cannot prove who it acts for is refused
+  agent: {story: AG4}
+  expect:
+    refused: [AGENT_UNVERIFIED]

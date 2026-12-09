@@ -14,6 +14,7 @@ from mcp import Client
 from growth.api import create_app
 from growth.config import Settings
 from growth.enterprise.contracts import AgentMandate, AgentPurchaseRequest
+from growth.enterprise.trust import AGENT_NOTICE
 from growth.mcp.auth import GrowthTokenVerifier
 from growth.mcp.server import INSTRUCTIONS, build_server
 from tests.enterprise.conftest import context, identity
@@ -104,6 +105,12 @@ async def call(client, tool, **arguments):
     return data.get("result", data) if isinstance(data, dict) else data
 
 
+def without_notice(result):
+    """Every response carries the ADR-021 trust notice; compare the rest."""
+    assert result["aiInvolvement"] == "automated" and result["humanContact"]["available"]
+    return {k: v for k, v in result.items() if k not in AGENT_NOTICE}
+
+
 def run(coro):
     return asyncio.run(coro)
 
@@ -150,7 +157,11 @@ def test_verified_purchase_completes_and_a_retry_never_buys_twice(app):
             return verdict, catalog, first, again, changed, status
 
     verdict, catalog, first, again, changed, status = run(go())
-    assert verdict == {"mandateId": "mandate-mcp", "status": "VERIFIED", "reasons": []}
+    assert without_notice(verdict) == {
+        "mandateId": "mandate-mcp",
+        "status": "VERIFIED",
+        "reasons": [],
+    }
     names = {p["productRef"] for p in catalog["products"]}
     assert {"sku-ridgeline-ebike", "sku-basecamp-tent-4p"} <= names
     assert first["status"] == "VERIFIED" and first["workflowId"]
@@ -206,7 +217,7 @@ def test_revoked_mandate_is_refused_immediately(app):
             return revoked, catalog, refused
 
     revoked, catalog, refused = run(go())
-    assert revoked == {"mandateId": "mandate-mcp", "status": "REVOKED"}
+    assert without_notice(revoked) == {"mandateId": "mandate-mcp", "status": "REVOKED"}
     assert catalog["status"] == "REFUSED" and catalog["reasons"] == ["MANDATE_REVOKED"]
     assert catalog["products"] == [] and catalog["offers"] == []
     assert refused["status"] == "REFUSED" and refused["workflowId"] is None

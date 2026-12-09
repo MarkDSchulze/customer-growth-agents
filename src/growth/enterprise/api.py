@@ -8,6 +8,7 @@ from growth.auth import Identity, require
 from growth.engine import DomainError
 from growth.enterprise.contracts import (
     AgentMandate,
+    AgentOverride,
     AgentPurchaseRequest,
     ApprovalDecision,
     BudgetDraft,
@@ -20,6 +21,7 @@ from growth.enterprise.contracts import (
 )
 from growth.enterprise.service import EnterpriseService
 from growth.enterprise.storage import unit
+from growth.enterprise.trust import with_notice
 
 
 def routes(
@@ -153,17 +155,17 @@ def routes(
         require(identity, "producer", "admin")
         from growth.enterprise import agent_channel
 
-        return agent_channel.register_mandate(service, identity, body)
+        return with_notice(agent_channel.register_mandate(service, identity, body))
 
     @router.post("/agent/mandates/{mandate_id}/revoke")
     def agent_mandate_revoke(
         identity: Identity,
         mandate_id: str = Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"),
-    ) -> dict[str, str]:
+    ) -> dict[str, Any]:
         require(identity, "producer", "admin")
         from growth.enterprise import agent_channel
 
-        return agent_channel.revoke_mandate(service, identity, mandate_id)
+        return with_notice(agent_channel.revoke_mandate(service, identity, mandate_id))
 
     @router.get("/agent/catalog")
     def agent_catalog(
@@ -174,7 +176,7 @@ def routes(
         require(identity, "producer", "operator", "admin")
         from growth.enterprise import agent_channel
 
-        return agent_channel.catalog(service, identity, mandate)
+        return with_notice(agent_channel.catalog(service, identity, mandate))
 
     @router.post("/agent/requests", status_code=202)
     def agent_request(body: AgentPurchaseRequest, identity: Identity) -> dict[str, Any]:
@@ -185,7 +187,7 @@ def routes(
         if execution == "inline" and result.get("workflowId") and not result.get("duplicate"):
             service.plan(identity.tenant, result["workflowId"])
             service.execute(identity.tenant, result["workflowId"])
-        return result
+        return with_notice(result)
 
     @router.get("/agent/requests/{request_id}")
     def agent_request_status(
@@ -197,7 +199,7 @@ def routes(
         require(identity, "producer", "admin")
         from growth.enterprise import agent_channel
 
-        return agent_channel.request_status(service, identity, request_id, mandate)
+        return with_notice(agent_channel.request_status(service, identity, request_id, mandate))
 
     @router.get("/agent/requests")
     def agent_requests(identity: Identity) -> dict[str, Any]:
@@ -225,6 +227,44 @@ def routes(
         require(identity, "admin")
         updated = service.select_models(identity, body)
         return {"reasoningModel": updated.reasoningModel, "contentModel": updated.contentModel}
+
+    @router.get("/glossary")
+    def glossary(identity: Identity) -> dict[str, Any]:
+        """Business glossary (ADR-020): the meaning, source and freshness of each context fact."""
+        require(identity, "viewer", "operator", "admin", "platform_admin")
+        from growth.enterprise.context import REQUIRED
+        from growth.enterprise.context import glossary as terms
+
+        return {**terms(), "requiredSources": {d: list(s) for d, s in REQUIRED.items()}}
+
+    @router.get("/evals/latest")
+    def evals_latest(identity: Identity) -> dict[str, Any]:
+        """The committed agent-evaluation scorecard (ADR-017), read-only."""
+        require(identity, "viewer", "operator", "admin")
+        import json
+        from pathlib import Path as FilePath
+
+        path = FilePath(__file__).resolve().parents[3] / "evals" / "results" / "scorecard.json"
+        if not path.exists():
+            raise DomainError("EVALS_NOT_RUN", 404)
+        result: dict[str, Any] = json.loads(path.read_text())
+        return result
+
+    @router.get("/agents")
+    def agents(identity: Identity) -> dict[str, Any]:
+        """Agent identities (ADR-019): owner, scope, kill switch and recent attributable actions."""
+        require(identity, "viewer", "operator", "admin", "platform_admin")
+        return service.agents(identity)
+
+    @router.put("/agents/{agent_id}")
+    def override_agent(
+        body: AgentOverride,
+        identity: Identity,
+        agent_id: str = Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"),
+    ) -> dict[str, Any]:
+        """Tenant admin narrows an agent's scope or disables it. Widening is refused (422)."""
+        require(identity, "admin")
+        return service.override_agent(identity, agent_id, body).model_dump(mode="json")
 
     @router.put("/simulation/context")
     def fixture(body: CustomerContext, identity: Identity) -> dict[str, str]:
@@ -294,6 +334,14 @@ def routes(
 
         return report(service, identity)
 
+    @router.get("/value")
+    def value(identity: Identity) -> dict[str, Any]:
+        """AI unit economics (ADR-018): metered cost, and value only from randomized holdouts."""
+        require(identity, "viewer", "operator", "admin")
+        from growth.enterprise.economics import value as economics
+
+        return economics(service, identity)
+
     @router.get("/customers/{customer}/journey")
     def customer_journey(
         identity: Identity,
@@ -303,6 +351,34 @@ def routes(
         from growth.enterprise.measurement import journey
 
         return journey(service, identity, customer)
+
+    @router.post("/customers/{customer}/human-contact", status_code=202)
+    def human_contact(
+        identity: Identity,
+        customer: str = Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"),
+        request: str = Query(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"),
+    ) -> dict[str, Any]:
+        """The customer asked to reach a person (ADR-021): a service handoff task, and
+        automated marketing contact paused for 72 hours. Idempotent per request ID."""
+        require(identity, "producer", "admin")
+        from growth.enterprise.trust import request_person
+
+        result = request_person(service, identity, customer, request)
+        if execution == "inline" and not result["duplicate"]:
+            service.plan(identity.tenant, result["workflowId"])
+            service.execute(identity.tenant, result["workflowId"])
+        return result
+
+    @router.get("/customers/{customer}/data-use")
+    def customer_data_use(
+        identity: Identity,
+        customer: str = Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$"),
+    ) -> dict[str, Any]:
+        """What was used to decide about this customer, in plain language (ADR-021)."""
+        require(identity, "viewer", "operator", "admin")
+        from growth.enterprise.trust import data_use
+
+        return data_use(service, identity, customer)
 
     @router.get("/workflows/{wid}/trace")
     def workflow_trace(wid: str, identity: Identity) -> dict[str, Any]:

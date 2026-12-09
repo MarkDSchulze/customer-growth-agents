@@ -195,6 +195,19 @@ main { padding: 28px 32px 0; max-width: 1400px; }
 .connector-row { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 6px; }
 .connector-row summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); }
 .connector-row .facts { margin-top: 8px; }
+.value-card { align-content: start; }
+.context-bundle { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+.context-bundle summary { cursor: pointer; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.context-bundle table { margin-top: 8px; font-size: 13px; }
+.range-bar { position: relative; height: 10px; background: var(--line); border-radius: 5px; margin: 6px 0; }
+.range-fill { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: #8a94a6; }
+.range-fill.positive { background: var(--accent); }
+.range-zero { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink, #1d2433); }
+.agent-grid { list-style: none; padding: 0; margin: 0; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.agent-grid .facts { grid-template-columns: 140px 1fr; }
+.agent-actions { list-style: none; padding: 0; margin: 8px 0 0; font-size: 13px; }
+.agent-actions li { display: grid; grid-template-columns: 56px 1fr auto; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.agent-grid .button { justify-self: start; }
 .contents { display: contents; }
 .panel-actions select { height: 36px; border: 1px solid #b9c4c1; border-radius: 7px; padding: 0 8px; background: var(--surface); color: var(--ink); }
 .delivery { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
@@ -269,3 +282,7 @@ main { padding: 28px 32px 0; max-width: 1400px; }
 .filters .filter-action { align-self: end; }
 .message-preview .message-offer { border: 1px solid var(--green); background: var(--green-bg); border-radius: 6px; padding: 6px 8px; }
 .message-preview .offer-tag { display: inline-block; font-size: 12px; font-weight: 700; color: var(--green); margin-right: 6px; text-transform: uppercase; letter-spacing: .04em; }
+.message-preview .message-disclosure { border: 1px solid var(--blue); background: var(--blue-bg); border-radius: 6px; padding: 6px 8px; }
+.message-preview .message-disclosure .offer-tag { color: var(--blue); }
+.eval-table td.eval-bad { color: var(--red); font-weight: 700; }
+.eval-table th { white-space: normal; }

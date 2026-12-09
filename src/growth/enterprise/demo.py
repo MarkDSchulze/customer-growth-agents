@@ -46,6 +46,7 @@ from growth.enterprise.demo_data import (
 from growth.enterprise.models import Journal, Organization, Outcome
 from growth.enterprise.service import EnterpriseService
 from growth.enterprise.storage import unit
+from growth.enterprise.trust import request_person
 
 DEMO_SOURCE = "console-enterprise-demo"
 # TenantConfig's default brand, used by earlier synthetic demo provisioning.
@@ -100,6 +101,9 @@ def demo_config(tenant: str, region: str) -> TenantConfig:
         agentPlatforms=["ucp", "acp", "a2a", "mcp", "direct"],
         agentIds=AGENT_IDS,
         agentCheckoutApprovalAbove=Decimal("5000"),
+        # Simulated, synthetically priced models so the demo shows AI cost (ADR-018).
+        reasoningModel="sim-frontier",
+        contentModel="sim-efficient",
     )
 
 
@@ -154,6 +158,24 @@ def _outcome(
             raise
 
 
+def provenance(at: Any) -> dict[str, dict[str, Any]]:
+    """Synthetic per-source provenance (ADR-020): each system last confirmed its data recently."""
+    from datetime import timedelta
+
+    stamps = {
+        "identity": ("identity-graph", "contract", timedelta(hours=3)),
+        "consent": ("consent-platform", "consent", timedelta(hours=2)),
+        "crm": ("crm", "legitimate_interest", timedelta(hours=6)),
+        "service": ("service-desk", "contract", timedelta(minutes=2)),
+        "order": ("order-management", "contract", timedelta(minutes=5)),
+        "catalog": ("commerce-catalog", "not_applicable", timedelta(minutes=1)),
+    }
+    return {
+        source: {"system": system, "consentBasis": basis, "observedAt": at - age}
+        for source, (system, basis, age) in stamps.items()
+    }
+
+
 def _signal(
     core: EnterpriseService,
     identity: Principal,
@@ -166,7 +188,13 @@ def _signal(
     core.fixture(
         identity,
         CustomerContext.model_validate(
-            {"customerRef": customer, "region": identity.region, "observedAt": now(), **context}
+            {
+                "customerRef": customer,
+                "region": identity.region,
+                "observedAt": now(),
+                "provenance": provenance(now()),
+                **context,
+            }
         ),
     )
     event = SignalEvent.model_validate(
@@ -211,21 +239,30 @@ def seed(
                     f"synthetic-{story.key}-{position}-before",
                     step["before"],
                 )
-            result = _signal(
-                core,
-                identity,
-                customer,
-                context,
-                step["signal"],
-                f"demo-e{run}-{story.key}-{position}",
-                correlation,
-            )
+            if step["signal"] == "human_contact_requested":
+                # The customer used the person link in a message (ADR-021).
+                core.fixture(identity, CustomerContext.model_validate(
+                    {"customerRef": customer, "region": identity.region, "observedAt": now(),
+                     "provenance": provenance(now()), **context}))  # fmt: skip
+                result = request_person(
+                    core, identity, customer, f"demo-e{run}-{story.key}-{position}"
+                )
+            else:
+                result = _signal(
+                    core,
+                    identity,
+                    customer,
+                    context,
+                    step["signal"],
+                    f"demo-e{run}-{story.key}-{position}",
+                    correlation,
+                )
             # Planning is idempotent; planning now keeps each story causal in durable mode too.
             core.plan(identity.tenant, result["workflowId"])
             # An order recorded before execution would (correctly) suppress recovery at the
             # execution-time recheck, so execute first. Execution is idempotent and safe to run
             # concurrently with the durable worker.
-            if execution == "inline" or step.get("after"):
+            if execution == "inline" or step.get("after") or step.get("settle"):
                 core.execute(identity.tenant, result["workflowId"])
             if step.get("after"):
                 _outcome(
@@ -300,6 +337,7 @@ def seed_agents(
                     "customerRef": customer,
                     "region": identity.region,
                     "observedAt": at,
+                    "provenance": provenance(at),
                     **BASE_CONTEXT,
                     **agent.context,
                 }
@@ -385,6 +423,7 @@ def reset(db: Any, vendor_db: Any, tenant: str, region: str, actor: str) -> dict
         CustomerFixture,
         IdentityRecord,
         IngestWindow,
+        ModelUsage,
         OrderEvidence,
         Outbox,
         Receipt,
@@ -404,6 +443,7 @@ def reset(db: Any, vendor_db: Any, tenant: str, region: str, actor: str) -> dict
             if existing.region != region:
                 raise DomainError("REGION_DENIED", 403)
         for model in (
+            ModelUsage,
             AgentRequestRecord,
             AgentMandateRecord,
             Action,
@@ -441,3 +481,59 @@ def reset(db: Any, vendor_db: Any, tenant: str, region: str, actor: str) -> dict
         for vendor_model in (VendorRecord, VendorFault, LegacyReceipt):
             session.execute(delete(vendor_model).where(vendor_model.tenant == tenant))
     return counts
+
+
+MATURE_EXPERIMENT = f"cart_recovery:{DEMO_POLICY}-mature-sample"
+
+
+def seed_mature_cohort(db: Any, tenant: str, region: str, per_arm: int = 600) -> int:
+    """Seed a larger, backdated synthetic cart-recovery holdout with closed 72-hour windows.
+
+    Development only, behind ``demo_reset --mature-cohort``. It exists so the incremental cost
+    and ROI path can be demonstrated; it is synthetic and labelled as such everywhere it shows.
+    Treatment converts 15% and control 9%, both on the same synthetic order value.
+    """
+    from datetime import timedelta
+
+    from growth.enterprise.models import Assignment
+    from growth.enterprise.storage import digest
+
+    start = now() - timedelta(days=6)
+    rows = 0
+    with unit(db, tenant, exclusive=True) as session:
+        org = session.get(Organization, tenant)
+        if org is None or TenantConfig.model_validate(org.config).brand != BRAND:
+            raise DomainError("RESET_ONLY_FOR_SYNTHETIC_DEMO_TENANT", 403)
+        for arm, rate in (("treatment", 0.15), ("control", 0.09)):
+            for i in range(per_arm):
+                customer = f"mature-{arm[0]}-{i:04d}"
+                created = start + timedelta(minutes=i)
+                if session.get(Assignment, (tenant, MATURE_EXPERIMENT, customer)):
+                    continue
+                session.add(
+                    Assignment(
+                        tenant=tenant,
+                        experiment=MATURE_EXPERIMENT,
+                        customer=customer,
+                        arm=arm,
+                        created=created,
+                    )
+                )
+                rows += 1
+                if i < round(per_arm * rate):
+                    session.add(
+                        Outcome(
+                            tenant=tenant,
+                            id=f"mature-order-{customer}",
+                            region=region,
+                            customer=customer,
+                            kind="order_placed",
+                            amount_minor=12000,
+                            margin_minor=3600,
+                            currency="USD",
+                            occurred=created + timedelta(hours=20),
+                            source=DEMO_SOURCE,
+                            digest=digest([tenant, customer, "mature-order"]),
+                        )
+                    )
+    return rows

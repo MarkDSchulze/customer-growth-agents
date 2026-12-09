@@ -326,6 +326,7 @@ def test_demo_stories_hold_in_inline_and_deferred_worker_modes(enterprise, execu
         ("E", "cart_abandoned", "SUPPRESSED"),
         ("E", "case_resolved", "COMPLETED"),
         ("F", "cart_abandoned", "COMPLETED"),
+        ("F", "human_contact_requested", "COMPLETED"),
         ("G", "cart_abandoned", "SUPPRESSED"),
         ("H", "product_interest", "SUPPRESSED"),
         ("B", "lead_submitted", "COMPLETED"),

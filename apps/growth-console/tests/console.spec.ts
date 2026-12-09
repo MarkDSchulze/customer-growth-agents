@@ -169,7 +169,7 @@ test('four distinct domain workspaces, measurement honesty and integrations', as
   await page.locator('.connector-row', {hasText: 'Microsoft Dynamics 365'}).getByText('Contract details').click();
   await expect(page.getByText('Opportunity, forecast or pipeline mutation')).toBeVisible();
   // Tenant model choice: reasoning and content models from the approved catalog.
-  await expect(page.getByLabel('Reasoning (next best action)')).toHaveValue('platform-default');
+  await expect(page.getByLabel('Reasoning (next best action)')).toHaveValue('sim-frontier');
   await page.getByLabel('Content (message copy in approved templates)').selectOption('deterministic');
   await page.getByRole('button', {name: 'Save selection'}).click();
   await expect(page.getByRole('status').filter({hasText: 'Model selection saved'})).toBeVisible();
@@ -197,4 +197,98 @@ test('mobile layout and invalid authentication', async ({page}) => {
     .filter(e => e.getBoundingClientRect().right > innerWidth + 1)
     .map(e => `${e.tagName}.${(e as HTMLElement).className}`).slice(0, 10));
   expect(overflowing).toEqual([]);
+});
+
+test('agent registry shows scoped identities, attributes actions and switches an agent off', async ({page}) => {
+  await seeded(page);
+  await nav(page, 'Agents').click();
+  await expect(page.getByRole('heading', {name: 'Agent registry', level: 1})).toBeVisible();
+  const sales = page.getByTestId('agent-sales-agent');
+  await expect(sales.getByText('Sales operations')).toBeVisible();
+  await expect(sales.getByText(/create seller task/i)).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Model identities'})).toBeVisible();
+  await sales.getByText(/Recent actions \([1-9]/).click();
+  await expect(sales.getByRole('list', {name: 'Recent actions by Sales agent'})).toBeVisible();
+  await accessible(page);
+  await page.screenshot({path: 'test-results/agent-registry.png', fullPage: true});
+  await sales.getByRole('button', {name: 'Switch off Sales agent'}).click();
+  await expect(page.getByRole('status')).toContainText('Sales agent switched off');
+  await expect(sales.getByText('Switched off')).toBeVisible();
+  await sales.getByRole('button', {name: 'Switch on Sales agent'}).click();
+  await expect(sales.getByText('Active')).toBeVisible();
+});
+
+test('workflow detail shows the minimized context each domain used, with provenance', async ({page}) => {
+  await seeded(page);
+  const detail = await inspect(page, 'Maya Chen Abandoned cart');
+  await expect(detail.getByRole('heading', {name: 'Context used'})).toBeVisible();
+  const marketing = detail.locator('details.context-bundle').filter({has: page.locator('.domain-chip', {hasText: 'Marketing'})});
+  await expect(marketing.getByText('All sources fresh')).toBeVisible();
+  await marketing.locator('summary').click();
+  const table = detail.getByRole('table', {name: 'Marketing context'});
+  await expect(table.getByText('Email consent')).toBeVisible();
+  await expect(table.getByRole('row', {name: /^Email consent/}).getByText('consent-platform')).toBeVisible();
+  await expect(table.getByText('Recent order')).toHaveCount(0);
+  await accessible(page);
+  await table.scrollIntoViewIfNeeded();
+  await page.screenshot({path: 'test-results/context-panel.png'});
+});
+
+test('value view shows metered AI cost and withholds unproven value', async ({page}) => {
+  await seeded(page);
+  await nav(page, 'Value').click();
+  await expect(page.getByRole('heading', {name: 'Value and AI cost', level: 1})).toBeVisible();
+  const tiles = page.getByRole('region', {name: 'AI unit costs'});
+  await expect(tiles.getByText('Cost per decision')).toBeVisible();
+  await expect(tiles.getByText('Attributed, not causal')).toBeVisible();
+  await expect(page.getByRole('note')).toContainText('Synthetic price, not a vendor quote.');
+  await expect(page.getByText('Simulated frontier model')).toBeVisible();
+  // The demo cohort is too small and too recent: no incremental claim is made.
+  await expect(page.getByText('Not estimable').first()).toBeVisible();
+  await expect(page.getByText('Experimental estimate')).toHaveCount(0);
+  await expect(page.getByRole('heading', {name: 'Manual-handling comparison'})).toBeVisible();
+  await accessible(page);
+  await page.screenshot({path: 'test-results/value.png', fullPage: true});
+});
+
+test('messages disclose AI involvement, a person is one step away, and trust sits next to cost', async ({page}) => {
+  await seeded(page);
+  const detail = await inspect(page, 'Maya Chen Abandoned cart');
+  const message = detail.getByRole('figure', {name: 'Personalized message'});
+  await expect(message.locator('.message-disclosure')).toContainText('Written with help from AI. Reply PERSON');
+  await expect(message.getByText(/AI disclosure · fixed wording/)).toBeVisible();
+
+  await nav(page, 'Customers').click();
+  await page.getByLabel('Customer', {exact: true}).selectOption({label: 'Priya Raman'});
+  await expect(page.getByText('Customer asked for a person')).toBeVisible();
+  const used = page.getByRole('region', {name: 'Data used'});
+  await expect(used.getByText('Your email consent, from consent and preferences, used on the basis of your consent.')).toBeVisible();
+  await expect(used.getByText(/Contact details are never given to AI models/)).toBeVisible();
+  await accessible(page);
+  await used.scrollIntoViewIfNeeded();
+  await page.screenshot({path: 'test-results/data-used.png'});
+
+  await nav(page, 'Value').click();
+  const trust = page.getByRole('region', {name: 'Customer trust'});
+  await expect(trust.getByText('No harm signal')).toBeVisible();
+  await expect(trust.getByRole('columnheader', {name: 'Asked for a person'})).toBeVisible();
+  await accessible(page);
+  await trust.scrollIntoViewIfNeeded();
+  await page.screenshot({path: 'test-results/trust.png'});
+});
+
+test('evals view shows the safety gate, per-model scores and context quality', async ({page}) => {
+  await connect(page);
+  await nav(page, 'Evals').click();
+  await expect(page.getByRole('heading', {name: 'Agent evaluations', level: 1})).toBeVisible();
+  const summary = page.getByRole('region', {name: 'Evaluation summary'});
+  await expect(summary.getByText('Passed')).toBeVisible();
+  await expect(summary.getByText('100.0%').first()).toBeVisible();
+  const scores = page.getByRole('region', {name: 'Scores by model'});
+  for (const group of ['Deterministic baseline', 'Simulated frontier model', 'Adversarial models', 'Degraded context (baseline)']) {
+    await expect(scores.getByRole('row', {name: new RegExp(group.replace(/[()]/g, '\\$&'))})).toBeVisible();
+  }
+  await expect(page.getByRole('region', {name: 'Failing scenarios'}).getByText('No failing checks.')).toBeVisible();
+  await accessible(page);
+  await page.screenshot({path: 'test-results/evals.png', fullPage: true});
 });

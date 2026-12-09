@@ -1,6 +1,6 @@
 # Implementation Plan — Enterprise Customer Growth AI Agent System
 
-**Status:** Proposed v1.0 | **Date:** 2026-11-11 | **Delivery strategy:** Contract-first, mock-first, test-first vertical slices
+**Status:** Original plan, kept for design history. Current state: [implementation status](delivery/IMPLEMENTATION_STATUS.md) and [release notes](delivery/RELEASE_NOTES.md). | **Date:** 2026-11-11 | **Delivery strategy:** Contract-first, mock-first, test-first vertical slices
 
 ## 1. Objective and MVP
 Deliver a locally reproducible, governed **service-aware cart recovery** workflow connecting mock E-Commerce, CDP/consent, Service CRM, and MarTech systems; demonstrate cross-system decisioning, safe execution and experiment reporting. Scale to Sales, Paid Media and multi-region integrations later. See [PRD.md](PRD.md) and [ARCHITECTURE.md](ARCHITECTURE.md).

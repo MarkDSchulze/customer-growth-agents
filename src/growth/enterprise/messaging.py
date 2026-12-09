@@ -45,6 +45,13 @@ class Template:
     slots: tuple[Slot, ...]
 
 
+# Disclosure (ADR-021): fixed template text, never a slot, so no model can write or remove it.
+DISCLOSURE: dict[str, str] = {
+    "ai_assisted": "Written with help from AI. Reply PERSON or use the link to reach our team: "
+    "{{personLink}}",
+    "automated": "This is an automated message. Reply PERSON or use the link to reach our team: "
+    "{{personLink}}",
+}
 FOOTER = (
     "You're receiving this because you opted in to emails from {{brand}}. "
     "Unsubscribe: {{unsubscribeLink}}"
@@ -142,6 +149,15 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
         re.compile(
             r"\b(score\w*|segment\w*|engagement|propensity|churn|risk|priority|tier|lead|"
             r"profil\w*|algorithm\w*|AI|model)\b",
+            re.I,
+        ),
+    ),
+    (
+        # Only the fixed disclosure states how a message was written (ADR-021).
+        "AUTHORSHIP_CLAIM",
+        re.compile(
+            r"\b(written by|wrote this|human\w*|real person|not an? (bot|robot|machine)|"
+            r"automat\w*|hand-?written|personally)\b",
             re.I,
         ),
     ),
@@ -358,9 +374,10 @@ def compose(
     proposed = {**proposed, "offer": baseline_offer(b)}
     if personalizer is not None:
         try:
-            proposed, model = personalizer.personalize(template_id, b)
-            if not isinstance(proposed, dict):
+            written, model = personalizer.personalize(template_id, b)
+            if not isinstance(written, dict):
                 raise ValueError("MODEL_RESPONSE_INVALID")
+            proposed = written
             source = "model:" + (re.sub(r"[^A-Za-z0-9_.:-]", "-", model)[:80] or "unknown")
         except Exception:  # model unavailable or malformed output: deterministic copy, recorded
             rejected.append("MODEL_UNAVAILABLE")
@@ -383,6 +400,9 @@ def compose(
         rejected.append("offer:NOT_ELIGIBLE")
     offer_arm_value = (offer_arm or (lambda _o: "offer"))(chosen) if chosen else None
     sent = chosen if offer_arm_value == "offer" else None
+    involvement: Literal["ai_assisted", "automated"] = (
+        "ai_assisted" if source.startswith("model:") else "automated"
+    )
     body = "\n\n".join(
         x
         for x in (
@@ -392,6 +412,7 @@ def compose(
             sent.text if sent else "",
             slots["closing"],
             template.cta,
+            DISCLOSURE[involvement],
             template.footer,
         )
         if x
@@ -404,6 +425,7 @@ def compose(
             "PRODUCT_ELIGIBILITY",
             "TONE",
             "MERGE_FIELDS",
+            "AI_DISCLOSURE",
         ]
         + (["OFFER_ELIGIBILITY"] if offers else [])
     )
@@ -423,6 +445,8 @@ def compose(
         offerId=sent.id if sent else None,
         offerText=sent.text if sent else None,
         offerArm=offer_arm_value,
+        aiInvolvement=involvement,
+        disclosure=DISCLOSURE[involvement],
     )
 
 
@@ -436,6 +460,13 @@ def recheck(message: dict[str, Any], context: CustomerContext) -> list[str]:
         "hash"
     ):
         return ["MESSAGE_ALTERED"]
+    # The disclosure must be present, fixed and matching how the copy was written (ADR-021).
+    involvement = message.get("aiInvolvement")
+    if involvement not in DISCLOSURE or DISCLOSURE[involvement] not in message.get("body", ""):
+        return ["MESSAGE_DISCLOSURE_MISSING"]
+    if involvement != ("ai_assisted" if str(message.get("source", "")).startswith("model:")
+                       else "automated"):  # fmt: skip
+        return ["MESSAGE_DISCLOSURE_MISSING"]
     return [
         f"MESSAGE_POLICY:{p}"
         for s in template.slots

@@ -11,12 +11,15 @@ from growth.adapters import AmbiguousVendorError, PermanentVendorError, Retryabl
 from growth.contracts import Principal
 from growth.db import Tenant, now
 from growth.engine import DomainError
+from growth.enterprise import agents_registry as domain_agents
 from growth.enterprise.agent_commerce import AgentRequestView, payment_token
 from growth.enterprise.agent_commerce import recheck as recheck_agent
 from growth.enterprise.contracts import (
     DOMAIN_TOOLS,
     SIGNAL_PURPOSE,
+    AgentIdentity,
     AgentMandate,
+    AgentOverride,
     AgentPurchaseRequest,
     CustomerContext,
     Decision,
@@ -39,9 +42,11 @@ from growth.enterprise.models import (
     CustomerFixture,
     IngestWindow,
     Journal,
+    ModelUsage,
     OrderEvidence,
     Organization,
     Outbox,
+    Outcome,
     Receipt,
     Workflow,
 )
@@ -72,7 +77,7 @@ class EnterpriseService:
         self.gateway = gateway or DeterministicGateway()
         from growth.enterprise.model_registry import ModelRegistry
 
-        self.models = ModelRegistry(self.gateway, "[]", region)
+        self.models = ModelRegistry(self.gateway, "[]", region, simulated=True)
         self.executor = executor or SyntheticExecutor(vendor_db)
 
     def provision(self, config: TenantConfig, actor: str = "platform-bootstrap") -> None:
@@ -120,7 +125,8 @@ class EnterpriseService:
         with unit(self.db, identity.tenant, exclusive=True) as session:
             config = self.config(session, identity.tenant, identity.region)
             row = session.get(Organization, identity.tenant)
-            assert row is not None
+            if row is None:
+                raise RuntimeError("record disappeared within its own transaction")
             updated = config.model_copy(update=selection.model_dump())
             row.config = updated.model_dump(mode="json")
             scope = Scope(
@@ -140,6 +146,101 @@ class EnterpriseService:
                 f"{selection.reasoningModel}|{selection.contentModel}"[:96],
             )
             return updated
+
+    def _metered(self, profile_id: str, use: str) -> object:
+        from growth.enterprise.metering import MeteredGateway
+
+        gateway = self.models.gateway(profile_id)
+        profile = self.models.profiles.get(profile_id)
+        if profile is None or profile.provider == "builtin":
+            return gateway
+        return MeteredGateway(gateway, profile, use)
+
+    def agents(self, identity: Principal) -> dict[str, Any]:
+        """The agent registry with this tenant's narrowing and recent attributable actions."""
+        with unit(self.db, identity.tenant) as session:
+            config = self.config(session, identity.tenant, identity.region)
+            items = domain_agents.registry(config, self.models.profiles)
+            ids = [a.agentId for a in items]
+            rows = session.scalars(
+                select(Journal)
+                .where(Journal.tenant == identity.tenant, Journal.actor.in_(ids))
+                .order_by(Journal.sequence.desc())
+                .limit(200)
+            ).all()
+            recent: dict[str, list[dict[str, Any]]] = {i: [] for i in ids}
+            for row in rows:
+                if len(recent[row.actor]) < 8:
+                    recent[row.actor].append(
+                        {
+                            "sequence": row.sequence,
+                            "at": aware(row.created).isoformat(),
+                            "operation": row.operation,
+                            "outcome": row.outcome,
+                            "workflowId": row.workflow,
+                            "purpose": row.purpose,
+                        }
+                    )
+            in_use = [
+                (domain_agents.model_id(config.reasoningModel), "reasoning"),
+                (domain_agents.model_id(config.contentModel), "content"),
+            ]
+            return {
+                "version": domain_agents.REGISTRY_VERSION,
+                "runtimeRegion": self.region,
+                "items": [
+                    {
+                        **agent.model_dump(mode="json"),
+                        "override": config.agentOverrides[agent.agentId].model_dump(
+                            mode="json", exclude_none=True
+                        )
+                        if agent.agentId in config.agentOverrides
+                        else None,
+                        "selectedFor": [use for mid, use in in_use if mid == agent.agentId]
+                        if agent.kind == "model"
+                        else [],
+                        "recentActions": recent[agent.agentId],
+                    }
+                    for agent in items
+                ],
+            }
+
+    def override_agent(
+        self, identity: Principal, agent_id: str, override: AgentOverride
+    ) -> AgentIdentity:
+        """Tenant admin narrows an agent's scope; widening is refused. Audited."""
+        base = domain_agents.base_identity(agent_id, self.models.profiles)
+        domain_agents.check_override(base, override)
+        with unit(self.db, identity.tenant, exclusive=True) as session:
+            config = self.config(session, identity.tenant, identity.region)
+            row = session.get(Organization, identity.tenant)
+            if row is None:
+                raise RuntimeError("record disappeared within its own transaction")
+            overrides = dict(config.agentOverrides)
+            if override == AgentOverride():
+                overrides.pop(agent_id, None)
+            else:
+                overrides[agent_id] = override
+            updated = config.model_copy(update={"agentOverrides": overrides})
+            row.config = updated.model_dump(mode="json")
+            scope = Scope(
+                tenantId=config.tenantId,
+                region=config.region,
+                customerRef="system",
+                purpose="cart_recovery",
+                correlationId=str(uuid4()),
+                workflowId=digest([config.tenantId, "agents"]),
+                policyVersion=config.policyVersion,
+                actor=identity.subject,
+            )
+            effective = domain_agents.effective(base, overrides.get(agent_id))
+            journal(
+                session,
+                scope,
+                "tenant.agent",
+                f"{agent_id}|{'enabled' if effective.enabled else 'disabled'}"[:96],
+            )
+            return effective
 
     def observe(self, tenant: str, wid: str) -> str:
         with unit(self.db, tenant) as session:
@@ -231,6 +332,18 @@ class EnterpriseService:
             .limit(1)
         )
         context.ordered |= bool(recent)
+        # A request to reach a person suppresses automated contact for 72 hours (ADR-021).
+        asked = session.scalar(
+            select(Outcome.id)
+            .where(
+                Outcome.tenant == w.tenant,
+                Outcome.customer == w.customer,
+                Outcome.kind == "escalation_requested",
+                Outcome.occurred >= now() - timedelta(hours=72),
+            )
+            .limit(1)
+        )
+        context.humanContactRequested |= bool(asked)
         return context
 
     def record_order(
@@ -376,13 +489,18 @@ class EnterpriseService:
                 return dict(w.decision)
             config = self.config(session, tenant, w.region)
             context = self.context(session, w)
+            # Every call to a selected model is metered (ADR-018); the built-in baseline is free.
+            reasoner, writer = (
+                self._metered(config.reasoningModel, "reasoning"),
+                self._metered(config.contentModel, "content"),
+            )
             plan = build(
                 w.signal,
                 w.purpose,
                 context,
                 config,
-                cast(ModelGateway, self.models.gateway(config.reasoningModel)),
-                writer=self.models.gateway(config.contentModel),
+                cast(ModelGateway, reasoner),
+                writer=writer,
                 offer_usage=self._offer_usage(session, tenant, customer, config),
                 agent=self._agent_view(session, w),
             )
@@ -412,6 +530,7 @@ class EnterpriseService:
                 contextHash=digest(context.model_dump(mode="json")),
                 identityVersion=context.identityVersion,
                 candidates=plan.candidates,
+                contextBundles=plan.bundles,
                 agents=plan.agents,
             )
             if arm == "treatment":
@@ -434,6 +553,26 @@ class EnterpriseService:
                                     arm="treatment" if m.offerArm == "offer" else "control",
                                 )
                             )
+            for metered in (reasoner, writer):
+                for i, usage in enumerate(getattr(metered, "records", [])):
+                    session.add(
+                        ModelUsage(
+                            tenant=tenant,
+                            id=digest([wid, usage.use, i, usage.agent]),
+                            workflow=wid,
+                            purpose=w.purpose,
+                            agent=usage.agent,
+                            profile=usage.profile,
+                            use=usage.use,
+                            input_tokens=usage.input_tokens,
+                            output_tokens=usage.output_tokens,
+                            token_source=usage.token_source,
+                            latency_ms=usage.latency_ms,
+                            cost_micros=usage.cost_micros,
+                            currency=usage.currency,
+                            fallback=usage.fallback,
+                        )
+                    )
             w.decision = decision.model_dump(mode="json")
             w.plan_hash = digest(w.decision)
             for candidate in plan.candidates:
@@ -474,7 +613,12 @@ class EnterpriseService:
             else:
                 w.state = "PLANNED"
             for agent in plan.agents:
-                journal(session, self.scope(w), f"agent.{agent['domain']}", "COMPLETED")
+                journal(
+                    session,
+                    self.scope(w, str(agent.get("agentId", "enterprise-worker"))),
+                    f"agent.{agent['domain']}",
+                    "COMPLETED" if agent.get("agentEnabled", True) else "AGENT_DISABLED",
+                )
             journal(session, self.scope(w), "plan.recorded", w.state)
             session.flush()
             self._rollup(session, w)
@@ -693,7 +837,9 @@ class EnterpriseService:
                     journal(session, self.scope(w), "action.quota", "ACTION_QUOTA")
                     return False
                 a.reserved = now()
-            journal(session, self.scope(w), "action.intent", "RECORDED")
+            journal(
+                session, self.scope(w, domain_agents.actor(a.domain)), "action.intent", "RECORDED"
+            )
             return True
 
     def execute(self, tenant: str, wid: str) -> dict[str, Any]:
@@ -718,7 +864,8 @@ class EnterpriseService:
                 if not a or a.state in ACTION_FINAL:
                     continue
                 config = self.config(session, tenant, w.region)
-                scope = self.scope(w)
+                # The acting domain agent is the audit actor (ADR-019).
+                scope = self.scope(w, domain_agents.actor(a.domain))
                 tool = cast(Tool, a.tool)
                 payload = self._payload(w, a)
                 try:
