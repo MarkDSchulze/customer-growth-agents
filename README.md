@@ -12,6 +12,15 @@ I defined the product, architecture and design decisions, and used AI coding age
 
 https://github.com/user-attachments/assets/9d2f81ba-5b37-4d6f-b88d-0c7d1dc7c802
 
+### Films
+
+| Film | What it shows | Length |
+|---|---|---|
+| **Growth OS: Introduction** (above) | The product walkthrough: decisions, governance, agentic commerce, value and evals | [Watch](docs/media/growth-os-intro.mp4) |
+| **Growth OS: Better Decisions Across the Customer Relationship** | The launch film (4:5). One customer's problem, why rules alone can't solve it, and how Growth OS combines contextual AI reasoning with deterministic business rules and human oversight | 1 min 40 s · [Watch](docs/media/growth-os-launch-film.mp4) |
+
+<a href="docs/media/growth-os-launch-film.mp4"><img src="docs/media/growth-os-launch-film-poster.jpg" alt="Growth OS: Better Decisions Across the Customer Relationship (launch film)" width="360"></a>
+
 ## What it proves in 60 seconds
 
 1. **One customer, four agents, one decision.** Marketing, Sales, Commerce and Service assess each signal together. A critical service case suppresses a promotion before anyone sends it.
